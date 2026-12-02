@@ -5,6 +5,7 @@ import { parse } from '@markup-carve/carve'
 import { wikilinks, type ExtensionBundle } from '@markup-carve/carve/extensions'
 import { load as loadYaml } from 'js-yaml'
 import { globSync } from 'tinyglobby'
+import { documentFrontmatter } from './frontmatter.js'
 
 /** A content directory whose entries are wiki link targets. */
 export interface CarveWikiCollection {
@@ -38,7 +39,7 @@ export function defaultEntryId(base: string, file: string, data: Record<string, 
 }
 
 function frontmatterData(file: string): Record<string, unknown> {
-  const fm = parse(readFileSync(file, 'utf8')).children.find(node => node.type === 'frontmatter')
+  const fm = documentFrontmatter(parse(readFileSync(file, 'utf8')).children)
   if (!fm || fm.format !== 'yaml') return {}
   let data: unknown
   // A malformed entry fails in its own render, not in every page linking to it.
