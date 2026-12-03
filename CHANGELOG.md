@@ -6,21 +6,27 @@ Rendering is done by the Carve engine (`@markup-carve/carve`), so an engine
 change can alter output with no plugin diff. Engine bumps therefore get an
 entry of their own.
 
-## Unreleased on next2
+## Unreleased
 
 ### Breaking
 
-- Use the Carve 0.2 engine from a pinned Git commit. This branch is not published.
+- Require the Carve 0.2 engine, `@markup-carve/carve` 0.2 (#49, #51).
 - `render` now takes Carve 0.2 options, including `headingIds`, `rawHtml`, `urlPolicy`, `extensions` and `renderers`.
 - Wiki links are written `:wiki[Page]` (C2-X-057); the 0.1 `[[Page]]` spelling is not 0.2 syntax (U-408). Warnings name the `:wiki[...]` target.
+
+### Fixes
+
+- Page frontmatter is read only from line 1; a later `---yaml` block stays page content (#62).
 
 ### Improvements
 
 - Pages, imports and collections use the 0.2 tree, include resolver, render diagnostics and lint diagnostics.
 - Raw HTML is disabled by default, and the default URL policy denies dangerous schemes.
 - `wikilinks` resolves `:wiki[Page]` targets against content collections through the engine's standard `wikilinks` extension.
-- `highlight` runs Shiki again, through the engine's `codeBlockRenderer` hook.
-- Pin the renamed carve-js `next2` engine (11de2ad); imports use the package root, `/extensions` and `/node` instead of `/v2`.
+- `highlight` runs Shiki again, through the engine's `codeBlockRenderer` hook (#50).
+- `upgradeHints: true` runs the carve-js 0.1 to 0.2 upgrade on each source and reports what it finds as build warnings, such as `Carve 0.1 source: <message> [<row>] (line N)` (#56).
+- Shiki shows Carve code line options: line numbers, a start number and highlighted lines (#61).
+- Pages render the late Carve 0.2 syntax: leaf extension lines (`::youtube[ID]`), glued div names (`:::note`) and snippets (#62).
 
 ## 0.1.5 - 2026-11-12
 
