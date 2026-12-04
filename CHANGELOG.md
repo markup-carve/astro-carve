@@ -8,6 +8,10 @@ entry of their own.
 
 ## Unreleased
 
+### Fixes
+
+- Give Shiki enough time to compile the first Carve code line, avoiding a `startIndex` error on slower builds.
+
 ## 0.2.0 - 2026-12-04
 
 ### Breaking

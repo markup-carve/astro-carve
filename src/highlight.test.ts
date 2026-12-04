@@ -29,6 +29,22 @@ describe('Shiki highlighting', () => {
     expect(html).toContain('data-carve-strike')
   })
 
+  test('allows the first Carve grammar compilation to exceed Shiki\'s default line limit', async () => {
+    for (let readsBeforeJump = 1; readsBeforeJump <= 15; readsBeforeJump++) {
+      const highlighter = await createCarveHighlighter()
+      const now = Date.now
+      const start = now()
+      let reads = 0
+      Date.now = () => (reads++ < readsBeforeJump ? start : start + 3_000)
+      try {
+        const html = await highlighter.highlight({ lang: 'carve', code: '= Title\n\nA *bold* line.\n' })
+        expect(html).toContain('Title')
+      } finally {
+        Date.now = now
+      }
+    }
+  }, 180_000)
+
   test('highlights a CSV fence body inside a Carve fence', async () => {
     const html = await render('```` carve\n``` csv\na,b\n```\n````\n')
     expect(html).toContain('<span style="color:#79B8FF;font-weight:bold">a</span><span style="color:#F97583">,</span>')
