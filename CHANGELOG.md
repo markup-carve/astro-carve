@@ -8,6 +8,8 @@ entry of their own.
 
 ## Unreleased
 
+## 0.2.0 - 2026-12-04
+
 ### Breaking
 
 - Require the Carve 0.2 engine, `@markup-carve/carve` 0.2 (#49, #51).
