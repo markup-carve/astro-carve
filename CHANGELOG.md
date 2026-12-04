@@ -6,12 +6,6 @@ Rendering is done by the Carve engine (`@markup-carve/carve`), so an engine
 change can alter output with no plugin diff. Engine bumps therefore get an
 entry of their own.
 
-## Unreleased
-
-### Fixes
-
-- Give Shiki enough time to compile the first Carve code line, avoiding a `startIndex` error on slower builds.
-
 ## 0.2.0 - 2026-12-04
 
 ### Breaking
@@ -22,6 +16,7 @@ entry of their own.
 
 ### Fixes
 
+- Give Shiki enough time to compile the first Carve code line, avoiding a `startIndex` error on slower builds (#67).
 - Page frontmatter is read only from line 1; a later `---yaml` block stays page content (#62).
 
 ### Improvements
