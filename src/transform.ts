@@ -14,6 +14,7 @@ import { readFileSync } from 'node:fs'
 import { isAbsolute, dirname, relative, resolve as resolvePath } from 'node:path'
 import { load as loadYaml } from 'js-yaml'
 import { localImages, imageImportPath } from './assets.js'
+import { documentFrontmatter } from './frontmatter.js'
 import { WikiIndex, wikilinksBundle, type CarveWikilinksOptions } from './wikilinks.js'
 import type { CarveHighlightOptions } from './highlight.js'
 
@@ -253,7 +254,7 @@ export function renderCarve(
         rules: Object.fromEntries((lintOptions.enabledRules ?? []).map(rule => [rule, 'on' as const])) })
         .filter(diagnostic => lintOptions.hints || diagnostic.severity !== 'hint')
     : []
-  const frontmatterNode = parsed.document.children.find(node => node.type === 'frontmatter')
+  const frontmatterNode = documentFrontmatter(parsed.document.children)
   const frontmatter: CarveFrontmatter | null = frontmatterNode?.type === 'frontmatter'
     ? { format: frontmatterNode.format, content: frontmatterNode.value }
     : null
