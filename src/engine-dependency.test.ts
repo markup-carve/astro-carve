@@ -96,4 +96,14 @@ describe('the publish-time git-dependency guard', () => {
     const needs = [...workflow.matchAll(/^\s{4}needs: \[([^\]]*)\]/gm)].map((m) => m[1])
     expect(needs.filter((n) => n.includes('no-git-dependencies'))).toHaveLength(2)
   })
+
+  it('runs the CI environment and tests before release approval creates a tag', () => {
+    const workflow = readFileSync(releaseWorkflow, 'utf8')
+    const verify = workflow.slice(workflow.indexOf('  verify:'), workflow.indexOf('  publish:'))
+    const tag = workflow.slice(workflow.indexOf('  tag:'))
+    expect(verify).toMatch(/npm ci[\s\S]*npm install --no-save astro@7[\s\S]*npm run build[\s\S]*npm test/)
+    expect(verify).toContain('A release draft for this tag exists and has notes')
+    expect(verify).toContain('The tag matches every version surface')
+    expect(tag).toMatch(/needs: \[[^\]]*verify[^\]]*\][\s\S]*environment: release/)
+  })
 })
