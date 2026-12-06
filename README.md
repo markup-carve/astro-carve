@@ -22,7 +22,3 @@ export default { integrations: [carve()] }
 
 - [Carve documentation](https://markup-carve.github.io/carve/)
 - [Documentation index](docs/README.md)
-
-## License
-
-[MIT](LICENSE)
