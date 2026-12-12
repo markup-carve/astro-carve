@@ -245,7 +245,7 @@ export function renderCarve(
     ? { resolver: fileSystemResolver(includeRoot), file: relative(includeRoot, documentPath).split('\\').join('/') }
     : undefined
   const parsed = parseWithDiagnostics(source, { extensions, headingIds: renderOpts.headingIds, includes })
-  const rendered = renderWithDiagnostics(parsed.document, {
+  const rendered = renderWithDiagnostics(parsed.tree, {
     ...renderOpts, extensions, renderers, ...(codeBlockRenderer ? { codeBlockRenderer } : {}),
   })
   const lintOptions = options.lint === true ? {} : options.lint || undefined
@@ -254,7 +254,7 @@ export function renderCarve(
         rules: Object.fromEntries((lintOptions.enabledRules ?? []).map(rule => [rule, 'on' as const])) })
         .filter(diagnostic => lintOptions.hints || diagnostic.severity !== 'hint')
     : []
-  const frontmatterNode = documentFrontmatter(parsed.document.children)
+  const frontmatterNode = documentFrontmatter(parsed.tree.children)
   const frontmatter: CarveFrontmatter | null = frontmatterNode?.type === 'frontmatter'
     ? { format: frontmatterNode.format, content: frontmatterNode.value }
     : null
@@ -265,7 +265,7 @@ export function renderCarve(
   if (options.upgradeHints) warningMessages.push(...upgradeHints(source, Boolean(wiki)))
   const suppressed = parsed.suppressedDiagnostics + rendered.suppressedDiagnostics
   if (suppressed) warningMessages.push(`${suppressed} more diagnostics were not reported`)
-  const dependencies = includeDependencies(parsed.document).flatMap(dependency => {
+  const dependencies = includeDependencies(parsed.tree).flatMap(dependency => {
     if (!includes || !includeRoot) return []
     const candidate = dependency.file
       ? resolvePath(includeRoot, dependency.file)
@@ -278,7 +278,7 @@ export function renderCarve(
     source,
     frontmatter,
     frontmatterData,
-    headings: headingsOf(parsed.document, renderOpts.symbols ?? {}),
+    headings: headingsOf(parsed.tree, renderOpts.symbols ?? {}),
     dependencies,
     warnings: warningMessages,
   }

@@ -1,4 +1,4 @@
-import { tabsExtensions, tabsRenderer } from '@markup-carve/carve'
+import { tabs } from '@markup-carve/carve/extensions'
 import { describe, expect, test } from 'vitest'
 import { renderCarve } from './transform.js'
 
@@ -46,8 +46,7 @@ describe('Carve 0.2 public API boundary', () => {
   test('forwards named 0.2 extensions and renderers', () => {
     const source = ':::: tabs\n::: tab "Install"\nRun.\n:::\n::::\n'
     const result = renderCarve(source, { render: {
-      extensions: tabsExtensions,
-      renderers: { 'carve.tabs': tabsRenderer },
+      ...tabs(),
     } })
     expect(result.html).toContain('class="tabs"')
     expect(result.html).toContain('Install')

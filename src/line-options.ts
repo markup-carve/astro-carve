@@ -1,6 +1,6 @@
 import type { ShikiTransformer } from 'shiki'
 
-type Attrs = { classes?: string[]; keyValues?: [string, string][] }
+type Attrs = { readonly classes?: readonly string[]; readonly keyValues?: readonly (readonly [string, string])[] }
 
 /** Carve C2-H-211 to C2-H-213, for one Shiki code block. */
 export function lineOptionsTransformer(attrs?: Attrs): ShikiTransformer {
