@@ -29,6 +29,23 @@ describe('Shiki highlighting', () => {
     expect(html).toContain('data-carve-strike')
   })
 
+  test('scopes the twelve exact arrows without styling near misses', async () => {
+    const highlighter = await createCarveHighlighter()
+    const arrows = [
+      '-->', '<--', '<-->', '==>', '<==', '<==>',
+      '--->', '<---', '<--->', '===>', '<===', '<===>',
+    ]
+    for (const arrow of arrows) {
+      const html = await highlighter.highlight({ lang: 'carve', code: arrow })
+      const escaped = arrow.replaceAll('<', '&#x3C;')
+      expect(html).toContain(`<span style="color:#79B8FF">${escaped}</span>`)
+    }
+    for (const plain of ['<=>', '<->', '!==']) {
+      const html = await highlighter.highlight({ lang: 'carve', code: plain })
+      expect(html).not.toContain('color:#79B8FF')
+    }
+  })
+
   test('allows the first Carve grammar compilation to exceed Shiki\'s default line limit', async () => {
     for (let readsBeforeJump = 1; readsBeforeJump <= 15; readsBeforeJump++) {
       const highlighter = await createCarveHighlighter()
