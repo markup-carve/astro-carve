@@ -6,6 +6,20 @@ Rendering is done by the Carve engine (`@markup-carve/carve`), so an engine
 change can alter output with no plugin diff. Engine bumps therefore get an
 entry of their own.
 
+## 0.2.1 - 2026-12-12
+
+Astro pages, imports and collections now use the Carve 0.2.1 engine.
+
+### Fixes
+
+- Use Carve 0.2.1 for rendering, parsing, includes and diagnostics. The engine treats `<=>` as text and recognizes six new long-arrow punctuation forms.
+
+### Improvements
+
+- Follow the settled Carve 0.2.1 public API for extension bundles and typed results.
+
+**Full Changelog**: https://github.com/markup-carve/astro-carve/compare/0.2.0...0.2.1
+
 ## 0.2.0 - 2026-12-04
 
 ### Breaking

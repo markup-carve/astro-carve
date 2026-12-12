@@ -1,4 +1,4 @@
-import type { CodeBlockNode } from '@markup-carve/carve'
+import type { RenderOptions } from '@markup-carve/carve'
 import type {
   BundledLanguage,
   BundledTheme,
@@ -20,7 +20,8 @@ export interface CarveHighlightOptions {
   wrap?: boolean | null
 }
 
-type Attrs = { id?: string; classes?: string[]; keyValues?: [string, string][] }
+type CodeBlock = Parameters<NonNullable<RenderOptions['codeBlockRenderer']>>[0]
+type Attrs = CodeBlock['attrs']
 
 interface PendingBlock {
   lang: string
@@ -143,8 +144,8 @@ function titleText(nodes: readonly unknown[] | undefined): string | undefined {
  */
 export function codeCollector(
   highlighter: CarveHighlighter,
-  fallback?: ((node: Readonly<CodeBlockNode>, defaultHtml: string) => string | null | undefined) | null,
-): { codeBlockRenderer: (node: Readonly<CodeBlockNode>, defaultHtml: string) => string | null | undefined; apply(html: string): Promise<string> } {
+  fallback?: RenderOptions['codeBlockRenderer'],
+): { codeBlockRenderer: NonNullable<RenderOptions['codeBlockRenderer']>; apply(html: string): Promise<string> } {
   const blocks: PendingBlock[] = []
   const nonce = Math.random().toString(36).slice(2)
   const marker = (i: number): string => `<!--astro-carve-shiki:${nonce}:${i}-->`
