@@ -39,7 +39,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@markup-carve/carve": "github:markup-carve/carve-js#d7437596d673431eec58b04f4b683557be3ce138",
+    "@markup-carve/carve": "0.2.1",
     "@markup-carve/carve-grammars": "^0.2.0",
     "js-yaml": "^4.3.2",
     "parse5": "^8.0.1",
