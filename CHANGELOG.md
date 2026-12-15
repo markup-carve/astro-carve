@@ -6,6 +6,20 @@ Rendering is done by the Carve engine (`@markup-carve/carve`), so an engine
 change can alter output with no plugin diff. Engine bumps therefore get an
 entry of their own.
 
+## 0.2.2 - 2026-12-15
+
+Astro pages, imports and collections now use Carve 0.2.2 (#74).
+
+### Fixes
+
+- With `upgradeHints` enabled, Astro now flags arrow and comparison sequences such as `<=>` that Carve 0.1 and 0.2 read differently (#74).
+
+### Improvements
+
+- Shiki now uses the Carve 0.2.5 grammar package, which tracks the published Carve 0.2.2 specification (#74).
+
+**Full Changelog**: https://github.com/markup-carve/astro-carve/compare/0.2.1...0.2.2
+
 ## 0.2.1 - 2026-12-12
 
 Astro pages, imports and collections now use the Carve 0.2.1 engine.
