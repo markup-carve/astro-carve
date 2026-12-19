@@ -6,6 +6,21 @@ Rendering is done by the Carve engine (`@markup-carve/carve`), so an engine
 change can alter output with no plugin diff. Engine bumps therefore get an
 entry of their own.
 
+## 0.2.3 - 2026-12-19
+
+Astro pages, imports and collections now use Carve 0.2.3 (#76).
+
+### Fixes
+
+- Carve 0.2.3 lint handles a leading byte order mark and unusual line separators, and flags comment-like emphasis only when literal stars appear at both ends (#76).
+
+### Improvements
+
+- `lint.rules` turns single lint rules `on` or `off` by id. Carve 0.2.3 makes the style checks opt-in; set them to `on` here to keep them (#75, #76).
+- Shiki now uses the Carve 0.2.8 grammar package (#76).
+
+**Full Changelog**: https://github.com/markup-carve/astro-carve/compare/0.2.2...0.2.3
+
 ## 0.2.2 - 2026-12-15
 
 Astro pages, imports and collections now use Carve 0.2.2 (#74).
