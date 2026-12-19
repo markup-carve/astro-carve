@@ -72,10 +72,19 @@ export interface CarveLintOptions {
   platforms?: ('github')[]
   /** Also report advisory `Hint` findings, such as an inline attribute that attaches to nothing. */
   hints?: boolean
-  /** Opt-in rules to run in addition to the defaults. */
+  /** Turn a rule `on` or `off` by its id, such as `{ 'non-descriptive-link-text': 'on' }`. */
+  rules?: Readonly<Record<string, 'on' | 'off'>>
+  /** Opt-in rules to run in addition to the defaults; same as setting each to `on` in `rules`. */
   enabledRules?: readonly string[]
 }
 
+
+function lintRules(options: CarveLintOptions): Record<string, 'on' | 'off'> {
+  return Object.fromEntries([
+    ...Object.entries(options.rules ?? {}),
+    ...(options.enabledRules ?? []).map(rule => [rule, 'on'] as const),
+  ])
+}
 
 export interface CarveTransformResult {
   html: string
@@ -251,7 +260,7 @@ export function renderCarve(
   const lintOptions = options.lint === true ? {} : options.lint || undefined
   const lintDiagnostics = lintOptions
     ? lint(source, { extensions, includes, platforms: lintOptions.platforms,
-        rules: Object.fromEntries((lintOptions.enabledRules ?? []).map(rule => [rule, 'on' as const])) })
+        rules: lintRules(lintOptions) })
         .filter(diagnostic => lintOptions.hints || diagnostic.severity !== 'hint')
     : []
   const frontmatterNode = documentFrontmatter(parsed.tree.children)

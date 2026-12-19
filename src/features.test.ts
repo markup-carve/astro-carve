@@ -108,6 +108,26 @@ describe('lint', () => {
     expect(warnings[0]).toMatch(/\[non-descriptive-link-text\] \(line 1, column 5\)$/)
   })
 
+  test('turns rules on and off through the rules map', () => {
+    const source = 'See [here](https://example.com) and [x](#gone).\n'
+    const defaults = renderCarve(source, { lint: true }).warnings
+    expect(defaults.some(w => w.includes('[broken-fragment-link]'))).toBe(true)
+    expect(defaults.some(w => w.includes('[non-descriptive-link-text]'))).toBe(false)
+    const { warnings } = renderCarve(source, { lint: { rules: { 'non-descriptive-link-text': 'on', 'broken-fragment-link': 'off' } } })
+    expect(warnings).toHaveLength(1)
+    expect(warnings[0]).toMatch(/\[non-descriptive-link-text\] \(line 1, column 5\)$/)
+  })
+
+  test('lets enabledRules turn on a rule the rules map leaves off', () => {
+    const source = 'See [here](https://example.com).\n'
+    const { warnings } = renderCarve(source, { lint: { rules: { 'non-descriptive-link-text': 'off' }, enabledRules: ['non-descriptive-link-text'] } })
+    expect(warnings).toHaveLength(1)
+  })
+
+  test('refuses an unknown rule id', () => {
+    expect(() => renderCarve('Text\n', { lint: { rules: { 'no-such-rule': 'on' } } })).toThrow('invalid rule no-such-rule')
+  })
+
   test('reaches the Vite warnings channel', async () => {
     const root = site({})
     const plugin = carveVitePlugin({ lint: true })

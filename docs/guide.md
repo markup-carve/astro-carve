@@ -102,7 +102,7 @@ carve({
   pageExtensions: false,
 
   // Report carve-js lint findings as build warnings. Default false.
-  lint: true, // or { platforms: ['github'], hints: true, enabledRules: [...] }
+  lint: true, // or { rules: { 'non-descriptive-link-text': 'on' }, platforms: ['github'], hints: true }
 
   // Report what the Carve 0.1 to 0.2 upgrade finds. Default false. See below.
   upgradeHints: false,
@@ -147,12 +147,24 @@ finding is inside one. `lint: { platforms: ['github'] }` adds the rules for text
 that GitHub re-links, such as a bare `#12`. Lint never fails the build.
 
 Advisory `Hint` findings, such as an inline attribute that attaches to nothing,
-are left out. `lint: { hints: true }` reports them, and `enabledRules` runs opt-in rules
-on top of the defaults:
+are left out. `lint: { hints: true }` reports them.
+
+The `rules` map turns single rules `on` or `off` by their id. Opt-in rules,
+such as `non-descriptive-link-text` and, from carve-js 0.2.3 on, the style
+checks, run only when set to `on`; a default rule set to `off` stays quiet:
 
 ```js
-carve({ lint: { hints: true, enabledRules: ['non-descriptive-link-text'] } })
+carve({
+  lint: {
+    hints: true,
+    rules: { 'non-descriptive-link-text': 'on', 'broken-fragment-link': 'off' },
+  },
+})
 ```
+
+An unknown rule id stops the build with `option rules: invalid rule <id>`, so a
+typo does not pass silently. The older `enabledRules: ['non-descriptive-link-text']`
+list still works and sets each named rule to `on`, overriding the `rules` map.
 
 A `%% carve-lint-disable-next-line <rule>` comment in the document silences the
 finding on the next line.
