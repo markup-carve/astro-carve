@@ -80,9 +80,10 @@ export interface CarveLintOptions {
 
 
 function lintRules(options: CarveLintOptions): Record<string, 'on' | 'off'> {
-  const rules: Record<string, 'on' | 'off'> = { ...options.rules }
-  for (const rule of options.enabledRules ?? []) rules[rule] = 'on'
-  return rules
+  return Object.fromEntries([
+    ...Object.entries(options.rules ?? {}),
+    ...(options.enabledRules ?? []).map(rule => [rule, 'on'] as const),
+  ])
 }
 
 export interface CarveTransformResult {
