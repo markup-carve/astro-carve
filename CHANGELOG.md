@@ -16,6 +16,7 @@ Astro pages, imports and collections now use Carve 0.2.3 (#76).
 
 ### Improvements
 
+- Shiki uses carve-grammars 0.2.9, which colors fence and div attribute blocks and follows Carve 0.2.3 (#78).
 - `lint.rules` turns single lint rules `on` or `off` by id. Carve 0.2.3 makes the style checks opt-in; set them to `on` here to keep them (#75, #76).
 - Shiki now uses the Carve 0.2.8 grammar package (#76).
 
