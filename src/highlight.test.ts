@@ -111,8 +111,8 @@ describe('Shiki highlighting', () => {
       }
     })
 
-  test('writes data-language once when a transformer sets it too', async () => {
-    const transformers = [{ pre(node: { properties: Record<string, unknown> }) { node.properties.dataLanguage = 'other' } }]
+  test.each(['dataLanguage', 'data-language'])('writes data-language once when a transformer sets %s', async (name) => {
+    const transformers = [{ pre(node: { properties: Record<string, unknown> }) { node.properties[name] = 'other' } }]
     const html = await render('``` js\na\n```\n\n{data-language=demo}\n``` js\nb\n```\n', { transformers })
     expect(html.match(/data-language="[^"]*"/g)).toEqual(['data-language="js"', 'data-language="demo"'])
   })
