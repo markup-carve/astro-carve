@@ -201,6 +201,28 @@ describe('upgradeHints', () => {
     expect(headings('= A :constructor: :x:', { render: { symbols: { x: 'X' } } })[0]!.text).toBe('A :constructor: X')
   })
 
+  test('heading metadata is empty under a profile that writes headings as text', () => {
+    const source = '= A\n\n> == B\n\n- c\n\n  == D'
+    for (const profile of ['comment', 'minimal'] as const) {
+      const { headings, html } = renderCarve(source, { render: { profile } })
+      expect(html).not.toMatch(/<h\d/)
+      expect(headings).toEqual([])
+    }
+    for (const profile of ['full', 'article'] as const) {
+      expect(renderCarve(source, { render: { profile } }).headings.map(heading => heading.slug)).toEqual(['A', 'B', 'D'])
+    }
+  })
+
+  test('heading metadata has the text and the ids of expanded snippets', () => {
+    const source = '{$name}: Carve\n\n= About {{ $name }}\n\n== {{ $none }}'
+    const { headings, html } = renderCarve(source, { render: { headingShift: 1, idPrefix: 'doc-' } })
+    expect(headings).toEqual([
+      { depth: 2, slug: 'doc-About-Carve', text: 'About Carve' },
+      { depth: 3, slug: 'doc-none', text: '{{ $none }}' },
+    ])
+    for (const { slug } of headings) expect(html).toContain(`id="${slug}"`)
+  })
+
   test('reports 0.1 wiki links when wikilinks is on', () => {
     const wiki = '[[Page]]\n'
     expect(renderCarve(wiki, { upgradeHints: true }).warnings).toEqual([])

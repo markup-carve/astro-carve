@@ -2,6 +2,7 @@ import {
   includeDependencies,
   lint,
   parseWithDiagnostics,
+  render,
   renderWithDiagnostics,
   type Diagnostic,
   type DocumentNode,
@@ -246,7 +247,10 @@ function headingText(nodes: readonly unknown[], options: RenderOptions): string 
   return out
 }
 
+/** The headings of a tree before the heading shift, with the ids that the page gives them. */
 function headingsOf(document: DocumentNode, options: RenderOptions): CarveTransformResult['headings'] {
+  // A profile that does not allow headings writes every one as text.
+  if (options.profile && !render('= A', { profile: options.profile }).includes('<h1')) return []
   const headings: CarveTransformResult['headings'] = []
   const visit = (nodes: readonly unknown[]): void => {
     for (const value of nodes) {
@@ -297,8 +301,16 @@ export function renderCarve(
     ? { resolver: fileSystemResolver(includeRoot), file: relative(includeRoot, documentPath).split('\\').join('/') }
     : undefined
   const parsed = parseWithDiagnostics(source, { extensions, headingIds: renderOpts.headingIds, includes })
+  let view: DocumentNode | undefined
+  // Runs before the transforms of other extensions, which add numbers or permalinks to the headings.
+  const viewReader: ExtensionDefinition = {
+    name: 'astro-carve.view', version: '1', props: {}, slots: {},
+    documentTransform: { appliesTo: document => { view = document; return false }, transform: document => document },
+  }
+  // Only snippets make the view differ from the parsed tree, and each use or include starts with these braces.
+  const readView = source.includes('{{')
   const rendered = renderWithDiagnostics(parsed.tree, {
-    ...renderOpts, extensions, renderers, ...(codeBlockRenderer ? { codeBlockRenderer } : {}),
+    ...renderOpts, extensions: readView ? [viewReader, ...extensions] : extensions, renderers, ...(codeBlockRenderer ? { codeBlockRenderer } : {}),
   })
   const lintOptions = options.lint === true ? {} : options.lint || undefined
   const lintDiagnostics = lintOptions
@@ -336,7 +348,8 @@ export function renderCarve(
     source,
     frontmatter,
     frontmatterData,
-    headings: headingsOf(parsed.tree, renderOpts),
+    // The view already has the shifted levels.
+    headings: view ? headingsOf(view, { ...renderOpts, headingShift: 0 }) : headingsOf(parsed.tree, renderOpts),
     dependencies,
     warnings: warningMessages,
   }
