@@ -10,14 +10,16 @@ export function lineOptionsTransformer(attrs?: Attrs): ShikiTransformer {
   const startValue = values.get('data-line-start')
   const start = typeof startValue === 'string' && /^[1-9][0-9]*$/.test(startValue) ? BigInt(startValue) : 1n
   let ranges: bigint[][] = []
+  let next = 0
   return {
     name: 'astro-carve:line-options',
     preprocess() {
       ranges = []
+      next = 0
       if (typeof highlight !== 'string' || !/^[1-9][0-9]*(?:-[1-9][0-9]*)?(?:,[1-9][0-9]*(?:-[1-9][0-9]*)?)*$/.test(highlight)) return
       const items = highlight.split(',').map((item) => item.split('-').map(BigInt))
       if (items.some(([first, last = first]) => first > last)) return
-      ranges = items
+      ranges = items.sort(([a], [b]) => a! < b! ? -1 : a! > b! ? 1 : 0)
     },
     pre(node) {
       if (numbered || highlight !== undefined) this.addClassToHast(node, 'has-line-options')
@@ -33,7 +35,9 @@ export function lineOptionsTransformer(attrs?: Attrs): ShikiTransformer {
           children: [{ type: 'text', value: number }],
         })
       }
-      if (ranges.some(([first, last = first]) => first <= BigInt(line) && BigInt(line) <= last)) {
+      // Shiki visits the lines in order, so a range that ended is never needed again.
+      while (next < ranges.length && ranges[next]!.at(-1)! < line) next++
+      if (next < ranges.length && ranges[next]![0]! <= line) {
         this.addClassToHast(node, 'highlighted-line')
         node.properties.style = [node.properties.style, 'background:rgb(255 213 0 / 18%)'].filter(Boolean).join(';')
       }
