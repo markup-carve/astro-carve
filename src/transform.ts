@@ -140,17 +140,19 @@ export function parseFrontmatterData(frontmatter: CarveFrontmatter): Record<stri
   if (frontmatter.format !== 'yaml') return parseSimpleFrontmatter(frontmatter.content)
   const parsed: unknown = loadYaml(frontmatter.content)
   if (parsed === undefined || parsed === null) return {}
-  if (typeof parsed !== 'object' || Array.isArray(parsed) || parsed instanceof Date) throw new TypeError('Carve frontmatter must be a mapping')
+  if (typeof parsed !== 'object' || Array.isArray(parsed) || parsed instanceof Date || parsed instanceof Uint8Array) throw new TypeError('Carve frontmatter must be a mapping')
   return parsed as Record<string, unknown>
 }
 
 function metadataModule(data: Record<string, unknown>): string[] {
-  // JSON.parse keeps keys such as __proto__ as data. Restore YAML dates after
-  // serialization so layouts receive the same values as collection schemas.
+  // JSON.parse keeps keys such as __proto__ as data. Restore the YAML values JSON
+  // cannot hold after serialization so layouts receive the same values as collection schemas.
   const serialized = JSON.stringify(data)
   const lines = [`export const frontmatterData = JSON.parse(${JSON.stringify(serialized)});`]
   const visit = (value: unknown, path: string): void => {
     if (value instanceof Date) lines.push(`${path} = new Date(${JSON.stringify(value.toISOString())});`)
+    else if (value instanceof Uint8Array) lines.push(`${path} = Uint8Array.from([${value.join(',')}]);`)
+    else if (typeof value === 'number' && !Number.isFinite(value)) lines.push(`${path} = ${value};`)
     else if (value !== null && typeof value === 'object') {
       for (const [key, child] of Object.entries(value)) visit(child, `${path}[${JSON.stringify(key)}]`)
     }
@@ -310,6 +312,15 @@ export function renderCarve(
   }
 }
 
+/** The import of a local image as a URL, without query flags that ask Vite for another module kind. */
+function assetImport(authored: string): string {
+  const src = authored.replace(/^([^?#]*)\?([^#]*)/, (_, path: string, query: string) => {
+    const kept = query.split('&').filter(flag => !/^(?:raw|worker|sharedworker)$/.test(flag)).join('&')
+    return kept ? `${path}?${kept}` : path
+  })
+  return (src.startsWith('.') ? '' : './') + imageImportPath(src) + (src.includes('?') ? '&url' : '?url')
+}
+
 /**
  * Build the JavaScript module source that a Carve file compiles to. The
  * module exports the rendered `html`, the raw `source`, the raw
@@ -318,7 +329,7 @@ export function renderCarve(
  */
 export function emitModule(result: CarveTransformResult, bundleAssets = false, defaultExport = true): string {
   const images = bundleAssets ? localImages(result.html) : []
-  const imports = images.map((image, i) => `import $$asset${i} from ${JSON.stringify((image.src.startsWith('.') ? imageImportPath(image.src) : './' + imageImportPath(image.src)) + (image.src.includes('?') ? '&url' : '?url'))};`)
+  const imports = images.map((image, i) => `import $$asset${i} from ${JSON.stringify(assetImport(image.src))};`)
   const parts: string[] = []
   let cursor = 0
   images.forEach((image, i) => {

@@ -71,6 +71,9 @@ Each `.crv` module exports:
 | `frontmatter`     | `{ format, content } \| null`              | Raw frontmatter as Carve exposes it (verbatim, unparsed).|
 | `frontmatterData` | `Record<string, unknown>`                  | YAML metadata, including nested values and dates.       |
 
+Vite's own `./doc.crv?raw` and `./doc.crv?url` imports return the source text and
+the file URL.
+
 A file whose first line is `---` with no closing `---` line is frontmatter to
 its end, so the page renders empty, or fails when that text is not a YAML
 mapping. Write a thematic break as `***`.
