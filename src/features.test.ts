@@ -161,6 +161,23 @@ describe('upgradeHints', () => {
     expect(renderCarve('# Heading\n\nPlain text.\n', { upgradeHints: true }).warnings).toEqual([])
   })
 
+  test('lint uses the configured heading ids and reports a finding once', () => {
+    const lower = { lint: true, render: { headingIds: 'lower' as const } }
+    expect(renderCarve('= Alpha\n\n[go](#alpha)', lower).warnings).toEqual([])
+    expect(renderCarve('= Alpha\n\n[go](#Alpha)', lower).warnings).toEqual([expect.stringContaining('[broken-fragment-link]')])
+    expect(renderCarve('{#a}\nx\n\n{#a}\ny', { lint: true }).warnings).toEqual([expect.stringContaining('[duplicate-id]')])
+  })
+
+  test('heading metadata follows the render options', () => {
+    const headings = (source: string, options = {}) => renderCarve(source, options).headings
+    expect(headings('= A', { render: { idPrefix: 'doc-', headingShift: 2 } })).toEqual([{ depth: 3, slug: 'doc-A', text: 'A' }])
+    expect(headings('= A', { render: { idPrefix: 'doc-', headingIds: 'off' } })).toEqual([{ depth: 1, slug: '', text: 'A' }])
+    expect(headings('= "A" -- b', { render: { smartTypography: false } })[0]!.text).toBe('"A" -- b')
+    expect(headings('= "A" -- b')[0]!.text).toBe('“A” – b')
+    expect(headings('= See :wiki[Page] :wiki[Page#x] :wiki[#x] :wiki[Page#x|C#]', { wikilinks: true })[0]!.text).toBe('See Page Page #x C#')
+    expect(headings('= A :constructor: :x:', { render: { symbols: { x: 'X' } } })[0]!.text).toBe('A :constructor: X')
+  })
+
   test('reports 0.1 wiki links when wikilinks is on', () => {
     const wiki = '[[Page]]\n'
     expect(renderCarve(wiki, { upgradeHints: true }).warnings).toEqual([])
@@ -178,7 +195,7 @@ describe('upgradeHints', () => {
   })
 })
 
-// U-408, C2-X-057: the 0.1 `[[Page]]` spelling is `:wiki[Page]` in 0.2; the cases below use it.
+// U-423, C2-X-057: the 0.1 `[[Page]]` spelling is `:wiki[Page]` in 0.2; the cases below use it.
 describe('wiki links', () => {
   const docs = {
     'src/content/docs/getting-started.crv': '# Getting started\n',
@@ -194,6 +211,16 @@ describe('wiki links', () => {
     const { html } = renderCarve('See :wiki[Tigers].')
     expect(html).toContain('Tigers')
     expect(html).not.toContain('<a ')
+  })
+
+  test('match entry names in any script', () => {
+    const root = site({
+      'docs/tokyo.crv': '---\nslug: 東京\n---\n', 'docs/cafe.crv': '---\nslug: Cafe\u0301\n---\n',
+      'docs/caf.crv': 'x', 'docs/warn.crv': '---\nslug: ⚠️\n---\n', 'docs/sub.crv': '---\nslug: 東京/⚠️\n---\n',
+    })
+    const { html, warnings } = renderCarve(':wiki[東京] :wiki[Café] :wiki[大阪] :wiki[❤️] :wiki[東京/❤️]', { wikilinks: { collections: [{ base: 'docs', url: '/docs/{id}/' }] } }, undefined, root)
+    expect([...html.matchAll(/href="(\/docs\/[^"]*)"/g)].map(match => decodeURIComponent(match[1]!))).toEqual(['/docs/東京/', '/docs/Cafe\u0301/'])
+    expect(warnings.filter(warning => warning.startsWith('Wiki link'))).toEqual(['Wiki link :wiki[大阪] matches no collection entry', 'Wiki link :wiki[❤️] matches no collection entry', 'Wiki link :wiki[東京/❤️] matches no collection entry'])
   })
 
   test('use the carve-js slug when enabled without collections', () => {

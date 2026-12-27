@@ -33,6 +33,14 @@ export function wikiSlug(page: string): string {
   return page.trim().toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9\-_/]/g, '').replace(/-+/g, '-')
 }
 
+/**
+ * A lookup key like the slug, but with the letters and digits of every script.
+ * Emoji leave variation selectors and enclosing marks behind; those are no letters.
+ */
+function pageKey(name: string): string {
+  return name.normalize('NFC').trim().toLowerCase().replace(/\s+/g, '-').replace(/\p{Variation_Selector}|[^\p{L}\p{Mn}\p{Mc}\p{Nd}\-_/]/gu, '').replace(/-+/g, '-')
+}
+
 /** Collection id policy shared with `carveLoader`: the YAML `slug`, else the path without `.crv`. */
 export function defaultEntryId(base: string, file: string, data: Record<string, unknown>): string {
   return typeof data.slug === 'string' ? data.slug : relative(base, file).split(sep).join('/').replace(/\.crv$/, '')
@@ -81,7 +89,9 @@ export class WikiIndex {
 
   lookup(page: string): Lookup {
     if (!this.exact || !this.byName) this.build()
-    const key = wikiSlug(page)
+    const key = pageKey(page)
+    // A segment of nothing but punctuation or emoji names no entry.
+    if (key.split('/').some(segment => !/[\p{L}\p{Nd}_]/u.test(segment))) return null
     // A folder-qualified name only matches a full id.
     const hits = this.exact!.get(key) ?? (key.includes('/') ? undefined : this.byName!.get(key)) ?? []
     if (hits.length === 1) return { url: hits[0]! }
@@ -100,7 +110,7 @@ export class WikiIndex {
     for (const { dir, url, patterns } of this.bases) {
       for (const file of globSync(patterns, { cwd: dir, absolute: true }).sort()) {
         const id = defaultEntryId(dir, resolve(file), frontmatterData(file))
-        const key = wikiSlug(id)
+        const key = pageKey(id)
         const href = entryUrl(url, id)
         for (const [map, k] of [[exact, key], [byName, key.split('/').pop() ?? key]] as const) {
           const list = map.get(k) ?? []

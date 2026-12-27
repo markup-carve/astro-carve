@@ -200,7 +200,7 @@ CSV. `carve upgrade` over the source tree covers them.
 `:wiki[Page]`, `:wiki[Page|label]`, `:wiki[Page#anchor]` and
 `:wiki[folder/page]` become links, and resolves each target against content
 collections. The 0.1 `[[Page]]` spelling is not Carve 0.2 syntax: the upgrade
-tool reports it (U-408), and the target is written `:wiki[Page]` instead.
+tool reports it (U-423), and the target is written `:wiki[Page]` instead.
 `upgradeHints` flags the old spelling during a build.
 
 ```js
@@ -219,9 +219,10 @@ carve({
 ```
 
 A page name matches an entry id the way `carveLoader` assigns it (YAML `slug`,
-else the path without `.crv`), compared as a slug, so `:wiki[Getting Started]`
-finds `getting-started.crv`. A name without a folder also matches a unique file
-name anywhere in the collections, so `:wiki[Tigers]` finds `guides/tigers.crv`.
+else the path without `.crv`). Case and punctuation are ignored and letters of
+every script count, so `:wiki[Getting Started]` finds `getting-started.crv`.
+A name without a folder also matches a unique file name anywhere in the
+collections, so `:wiki[Tigers]` finds `guides/tigers.crv`.
 `{id}` in `url` is replaced by the entry id. A target that matches nothing, or
 matches entries in several places, is reported as a warning and links to the
 plain slug.
