@@ -1,3 +1,4 @@
+import { build } from 'vite'
 import { describe, expect, test } from 'vitest'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -146,7 +147,7 @@ describe('carveVitePlugin', () => {
     const result = await runTransform(
       plugin,
       '# Q',
-      '/tmp/example.crv?raw',
+      '/tmp/example.crv?t=123',
     )
     expect(result).toBeTruthy()
     if (!result || typeof result === 'string') throw new Error('no result')
@@ -162,4 +163,32 @@ test('YAML metadata retains nested values and dates in generated modules', async
   const module = await import('data:text/javascript;base64,' + Buffer.from(emitModule(result)).toString('base64'))
   expect(module.frontmatterData.pubDate).toBeInstanceOf(Date)
   expect(result.headings).toEqual([{ depth:1, slug:'Metadata', text:'Metadata' }])
+})
+
+test('generated modules keep YAML numbers and binary values that JSON cannot hold', async () => {
+  const result = renderCarve('---\nlimits: [.inf, -.inf, .nan, 1]\nblob: !!binary SGk=\n---\n')
+  const module = await import('data:text/javascript;base64,' + Buffer.from(emitModule(result)).toString('base64'))
+  expect(module.frontmatterData).toEqual({ limits: [Infinity, -Infinity, NaN, 1], blob: Uint8Array.from([72, 105]) })
+  expect(module.frontmatterData).toEqual(result.frontmatterData)
+  expect(() => renderCarve('---\n!!binary SGk=\n---\n')).toThrow('must be a mapping')
+})
+
+test('leaves raw and url imports to Vite and always imports images as URLs', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'astro-carve-vite-'))
+  try {
+    const source = '![Logo](logo.svg?raw) ![Icon](logo.svg?v=1&raw) ![Plain](logo.svg?v=2)\n'
+    writeFileSync(join(root, 'doc.crv'), source)
+    writeFileSync(join(root, 'logo.svg'), '<svg xmlns="http://www.w3.org/2000/svg"/>')
+    writeFileSync(join(root, 'entry.js'), 'export { default as html } from "./doc.crv"; export { default as raw } from "./doc.crv?raw"; export { default as url } from "./doc.crv?url"')
+    const output = await build({ root, configFile: false, logLevel: 'silent', plugins: [carveVitePlugin()],
+      build: { ssr: join(root, 'entry.js'), write: false, assetsInlineLimit: 0 } }) as { output: { type: string; code: string }[] }
+    const module = await import('data:text/javascript;base64,' + Buffer.from(output.output.find(chunk => chunk.type === 'chunk')!.code).toString('base64'))
+    expect(module.raw).toBe(source)
+    expect(module.url).toMatch(/^\/assets\/doc-[^/]+\.crv$/)
+    expect([...module.html.matchAll(/src="([^"]*)"/g)].map(match => match[1])).toEqual([
+      expect.stringMatching(/^\/assets\/logo-[^/]+\.svg$/),
+      expect.stringMatching(/^\/assets\/logo-[^/]+\.svg\?v=1$/),
+      expect.stringMatching(/^\/assets\/logo-[^/]+\.svg\?v=2$/),
+    ])
+  } finally { rmSync(root, { recursive: true, force: true }) }
 })

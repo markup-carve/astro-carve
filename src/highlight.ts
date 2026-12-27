@@ -73,13 +73,14 @@ export async function createCarveHighlighter(options: CarveHighlightOptions = {}
     langAlias: options.langAlias,
   })
   const carveNames = new Set([grammars.carveGrammar.name, ...(grammars.carveGrammar.aliases ?? [])])
-  const resolveLang = (lang: string): string => options.langAlias?.[lang] ?? lang
+  const aliases = options.langAlias ?? {}
+  const resolveLang = (lang: string): string => Object.hasOwn(aliases, lang) ? aliases[lang]! : lang
   const loaded = (lang: string): boolean => highlighter.getLoadedLanguages().includes(lang)
 
   return {
     accepts(lang) {
       const name = resolveLang(lang)
-      return loaded(name) || name in shiki.bundledLanguages
+      return loaded(name) || Object.hasOwn(shiki.bundledLanguages, name)
     },
     async highlight(block) {
       const lang = resolveLang(block.lang)
@@ -149,7 +150,8 @@ export function codeCollector(
 ): { codeBlockRenderer: NonNullable<RenderOptions['codeBlockRenderer']>; apply(html: string): Promise<string> } {
   const blocks: PendingBlock[] = []
   const nonce = Math.random().toString(36).slice(2)
-  const marker = (i: number): string => `<!--astro-carve-shiki:${nonce}:${i}-->`
+  const marker = (i: number | string): string => `<!--astro-carve-shiki:${nonce}:${i}-->`
+  const markers = new RegExp(marker('([0-9]+)'), 'g')
   return {
     codeBlockRenderer(node, defaultHtml) {
       if (!node.syntax || !highlighter.accepts(node.syntax)) return fallback?.(node, defaultHtml)
@@ -158,7 +160,7 @@ export function codeCollector(
     },
     async apply(html) {
       const rendered = await Promise.all(blocks.map(block => highlighter.highlight(block)))
-      return rendered.reduce((out, block, i) => out.replace(marker(i), () => block), html)
+      return html.replace(markers, (_, i: string) => rendered[Number(i)]!)
     },
   }
 }

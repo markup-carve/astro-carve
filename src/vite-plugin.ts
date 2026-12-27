@@ -36,6 +36,8 @@ export function carveVitePlugin(options: CarveTransformOptions = {}, pageRoot?: 
       if (wikiIndex?.covers(id)) wikiIndex.invalidate()
     },
     async transform(source, id) {
+      // Vite's asset loader has already turned these into a module.
+      if (/[?&](?:raw|url)(?:&|$)/.test(id)) return null
       const [filename] = id.split('?', 1)
       include.lastIndex = 0
       if (!filename || !include.test(filename)) return null

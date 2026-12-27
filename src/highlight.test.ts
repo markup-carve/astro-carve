@@ -159,6 +159,21 @@ describe('Shiki highlighting', () => {
     expect(html).toContain('data-language="mylang"')
   })
 
+  test('treats names of Object.prototype members as unknown languages', async () => {
+    for (const options of [{}, { langAlias: { mylang: 'js' } }]) {
+      expect(await render('```constructor\nx\n```\n', options)).toContain('<pre><code class="language-constructor">x\n</code></pre>')
+    }
+  })
+
+  test('replaces the markers of all fences in one pass', async () => {
+    const markers: string[] = []
+    // A second pass would also replace the marker in the first block's output.
+    const collector = codeCollector({ accepts: () => true, highlight: async block => block.code === 'a' ? `$&${markers[1]}` : 'B' })
+    type Node = Parameters<typeof collector.codeBlockRenderer>[0]
+    for (const value of ['a', 'b']) markers.push(collector.codeBlockRenderer({ syntax: 'js', value } as Node, '<pre></pre>') as string)
+    expect(await collector.apply(`${markers[1]} ${markers[0]}`)).toBe(`B $&${markers[1]}`)
+  })
+
   test('shares one highlighter across renders with the same settings', () => {
     expect(highlighterFor(undefined)).toBeUndefined()
     expect(highlighterFor(true)).toBe(highlighterFor(true))
