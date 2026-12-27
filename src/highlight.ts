@@ -87,12 +87,13 @@ export async function createCarveHighlighter(options: CarveHighlightOptions = {}
       const preAttributes: ShikiTransformer = {
         name: 'astro-carve:attributes',
         pre(node) {
-          node.properties['data-language'] = block.lang
+          node.properties.dataLanguage = block.lang
           for (const { name, value } of preAttributesOf(block.defaultHtml)) {
             if (name === 'class') this.addClassToHast(node, value)
             else if (name === 'style') node.properties.style = [node.properties.style, value].filter(Boolean).join(';')
             // An empty string would drop a boolean attribute such as `hidden`.
-            else node.properties[name] = value === '' ? true : value
+            // `dataLanguage` is the spelling Shiki transformers use; both would write the attribute twice.
+            else node.properties[name === 'data-language' ? 'dataLanguage' : name] = value === '' ? true : value
           }
           if (options.wrap === true) node.properties.style = `${node.properties.style ?? ''};overflow-x:auto;white-space:pre-wrap;word-wrap:break-word`
           else if (options.wrap === false) node.properties.style = `${node.properties.style ?? ''};overflow-x:auto`

@@ -111,6 +111,12 @@ describe('Shiki highlighting', () => {
       }
     })
 
+  test('writes data-language once when a transformer sets it too', async () => {
+    const transformers = [{ pre(node: { properties: Record<string, unknown> }) { node.properties.dataLanguage = 'other' } }]
+    const html = await render('``` js\na\n```\n\n{data-language=demo}\n``` js\nb\n```\n', { transformers })
+    expect(html.match(/data-language="[^"]*"/g)).toEqual(['data-language="js"', 'data-language="demo"'])
+  })
+
   test('numbers and highlights lines on a plain code block', async () => {
     const html = await render('{.line-numbers data-line-start=42 data-highlight=1,3-5}\n```js\na\nb\nc\n```\n')
     expect(html).toContain('data-line-start="42"')
