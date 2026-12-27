@@ -165,15 +165,44 @@ function metadataModule(data: Record<string, unknown>): string[] {
  * Render Carve source to the data an Astro/Vite module needs. Pure and
  * synchronous so it can be unit tested directly without a Vite pipeline.
  */
-/** Render a 0.2 diagnostic with its UTF-8 byte range as an author-facing location. */
-function diagnosticMessage(diagnostic: Diagnostic, source: string, sourcePath?: string, includeRoot?: string): string {
+interface SourcePositions {
+  lines: Uint32Array
+  columns: Uint32Array
+}
+
+/** The line and column at each UTF-8 byte offset of `text`, both from 1. Columns count code points. */
+function sourcePositions(text: string): SourcePositions {
+  const bytes = Buffer.from(text)
+  const lines = new Uint32Array(bytes.length + 1)
+  const columns = new Uint32Array(bytes.length + 1)
+  let line = 1
+  let column = 1
+  lines[0] = line
+  columns[0] = column
+  for (let at = 0; at < bytes.length; at++) {
+    const byte = bytes[at]!
+    if (byte === 0x0a) {
+      line++
+      column = 1
+    } else if ((byte & 0xc0) !== 0x80) column++
+    lines[at + 1] = line
+    columns[at + 1] = column
+  }
+  return { lines, columns }
+}
+
+/** Render a 0.2 diagnostic with its UTF-8 byte range as an author-facing location. `positions` holds each file once. */
+function diagnosticMessage(diagnostic: Diagnostic, source: string, positions: Map<string | undefined, SourcePositions>, sourcePath?: string, includeRoot?: string): string {
   if (!diagnostic.range) return `${diagnostic.message} [${diagnostic.code}]`
   const diagnosticPath = diagnostic.file && includeRoot ? resolvePath(includeRoot, diagnostic.file) : undefined
-  const text = diagnosticPath ? readFileSync(diagnosticPath, 'utf8') : source
-  const before = Buffer.from(text).subarray(0, diagnostic.range.startOffset).toString('utf8')
-  const lines = before.split('\n')
-  const line = lines.length
-  const column = [...(lines.at(-1) ?? '')].length + 1
+  let known = positions.get(diagnosticPath)
+  if (!known) {
+    known = sourcePositions(diagnosticPath ? readFileSync(diagnosticPath, 'utf8') : source)
+    positions.set(diagnosticPath, known)
+  }
+  const offset = Math.min(diagnostic.range.startOffset, known.lines.length - 1)
+  const line = known.lines[offset]
+  const column = known.columns[offset]
   const file = diagnosticPath && diagnosticPath !== sourcePath ? ` of ${diagnosticPath}` : ''
   return `${diagnostic.message} [${diagnostic.code}] (line ${line}, column ${column}${file})`
 }
@@ -284,7 +313,8 @@ export function renderCarve(
   const parseFm = options.parseFrontmatter ?? true
   const frontmatterData = parseFm && frontmatter ? parseFrontmatterData(frontmatter) : {}
   const diagnostics = [...parsed.diagnostics, ...rendered.diagnostics.filter(diagnostic => diagnostic.channel === 'render-loss')]
-  const message = (diagnostic: Diagnostic): string => diagnosticMessage(diagnostic, source, documentPath, includeRoot)
+  const positions = new Map<string | undefined, SourcePositions>()
+  const message = (diagnostic: Diagnostic): string => diagnosticMessage(diagnostic, source, positions, documentPath, includeRoot)
   const found = diagnostics.map(message)
   const seen = new Set(found)
   // The linter repeats what the parser found.

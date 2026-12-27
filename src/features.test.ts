@@ -68,6 +68,29 @@ describe('CSV table includes', () => {
 })
 
 describe('lint', () => {
+  test('encodes each file once for all of its warnings', () => {
+    const source = '{{ part.crv }}\n\n' + '[x](#missing)\n\n'.repeat(20)
+    const part = '[y](#gone)\n\n'.repeat(20)
+    const root = site({ 'part.crv': part })
+    const encode = vi.spyOn(Buffer, 'from')
+    try {
+      const { warnings } = renderCarve(source, { lint: true }, join(root, 'page.crv'), root)
+      const encoded = encode.mock.calls.map(([text]) => text as unknown)
+      expect(warnings).toHaveLength(40)
+      expect(encoded.filter(text => text === source)).toHaveLength(1)
+      expect(encoded.filter(text => text === part)).toHaveLength(1)
+      expect(warnings.at(-1)).toContain('(line 41, column 1)')
+      expect(warnings.some(text => text.endsWith(`(line 39, column 1 of ${join(root, 'part.crv')})`))).toBe(true)
+    } finally {
+      encode.mockRestore()
+    }
+  })
+
+  test('counts columns in code points, also behind several warnings on one line', () => {
+    const { warnings } = renderCarve('Ä\r\n\r\né 😀 [x](#a) 漢 [y](#b)\r\n', { lint: true })
+    expect(warnings.map(text => text.slice(text.lastIndexOf('(')))).toEqual(['(line 3, column 5)', '(line 3, column 15)'])
+  })
+
   const source = '# A\n\n# A\n\nGo to [x](#nowhere). Fixes #12.\n'
 
   test('is off by default', () => {
