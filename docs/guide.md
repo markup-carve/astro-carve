@@ -256,7 +256,9 @@ Highlighting runs through the engine's `codeBlockRenderer` hook (C2-H-206). A
 take.
 
 A fence's `{#id .class key=value}` attributes and quoted title land on the
-highlighted `<pre>`, which also carries `data-language`. A fence without a
+highlighted `<pre>` as the engine writes them on a plain one, so its attribute
+rules, `urlPolicy` and `idPrefix` apply. An authored `style` is added after the
+theme's. The `<pre>` also carries `data-language`. A fence without a
 language, or in a language Shiki does not bundle, keeps the plain
 `<pre><code class="language-x">` output.
 

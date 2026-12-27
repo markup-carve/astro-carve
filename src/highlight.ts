@@ -1,4 +1,5 @@
 import type { RenderOptions } from '@markup-carve/carve'
+import { parseFragment } from 'parse5'
 import type {
   BundledLanguage,
   BundledTheme,
@@ -27,7 +28,8 @@ interface PendingBlock {
   lang: string
   code: string
   attrs?: Attrs
-  header?: string
+  /** The engine's own HTML for the block; its `<pre>` attributes are the ones that reach the page. */
+  defaultHtml?: string
 }
 
 /** A loaded Shiki instance plus the Carve grammar and theme extras from carve-grammars. */
@@ -82,15 +84,18 @@ export async function createCarveHighlighter(options: CarveHighlightOptions = {}
     async highlight(block) {
       const lang = resolveLang(block.lang)
       if (!loaded(lang)) await highlighter.loadLanguage(lang as BundledLanguage)
-      const attrs = block.attrs
       const preAttributes: ShikiTransformer = {
         name: 'astro-carve:attributes',
         pre(node) {
-          if (attrs?.id) node.properties.id = attrs.id
-          for (const c of attrs?.classes ?? []) this.addClassToHast(node, c)
-          for (const [key, value] of attrs?.keyValues ?? []) node.properties[key] = value
-          if (block.header !== undefined) node.properties.title = block.header
+          // Shiki transformers may use either spelling; keeping both would write the attribute twice.
+          delete node.properties['data-language']
           node.properties.dataLanguage = block.lang
+          for (const { name, value } of preAttributesOf(block.defaultHtml)) {
+            if (name === 'class') this.addClassToHast(node, value)
+            else if (name === 'style') node.properties.style = [node.properties.style, value].filter(Boolean).join(';')
+            // An empty string would drop a boolean attribute such as `hidden`.
+            else node.properties[name === 'data-language' ? 'dataLanguage' : name] = value === '' ? true : value
+          }
           if (options.wrap === true) node.properties.style = `${node.properties.style ?? ''};overflow-x:auto;white-space:pre-wrap;word-wrap:break-word`
           else if (options.wrap === false) node.properties.style = `${node.properties.style ?? ''};overflow-x:auto`
         },
@@ -104,12 +109,21 @@ export async function createCarveHighlighter(options: CarveHighlightOptions = {}
           // Scope explanations are costly, so only Carve fences pay for them.
           ...(carveNames.has(lang) ? [grammars.carveStylingTransformer] : []),
           ...(options.transformers ?? []),
-          lineOptionsTransformer(attrs),
+          lineOptionsTransformer(block.attrs),
           preAttributes,
         ],
       })
     },
   }
+}
+
+/**
+ * The attributes the engine wrote on its own `<pre>`. They went through its
+ * attribute filter, URL policy and ID prefix; the ones in the tree did not.
+ */
+function preAttributesOf(html = ''): { name: string; value: string }[] {
+  const [pre] = parseFragment(html).childNodes
+  return pre && 'tagName' in pre && pre.tagName === 'pre' ? pre.attrs : []
 }
 
 const cache = new WeakMap<object, Promise<CarveHighlighter>>()
@@ -123,19 +137,6 @@ export function highlighterFor(option: boolean | CarveHighlightOptions | undefin
   let highlighter = cache.get(config)
   if (!highlighter) cache.set(config, highlighter = createCarveHighlighter(config))
   return highlighter
-}
-
-/** Plain text of a fence title, for the `title` attribute. */
-function titleText(nodes: readonly unknown[] | undefined): string | undefined {
-  if (!nodes) return undefined
-  let out = ''
-  for (const value of nodes) {
-    if (!value || typeof value !== 'object') continue
-    const node = value as { value?: unknown; children?: unknown[] }
-    if (typeof node.value === 'string') out += node.value
-    else if (Array.isArray(node.children)) out += titleText(node.children) ?? ''
-  }
-  return out
 }
 
 /**
@@ -152,7 +153,7 @@ export function codeCollector(
   return {
     codeBlockRenderer(node, defaultHtml) {
       if (!node.syntax || !highlighter.accepts(node.syntax)) return fallback?.(node, defaultHtml)
-      blocks.push({ lang: node.syntax, code: node.value, attrs: node.attrs, header: titleText(node.title) })
+      blocks.push({ lang: node.syntax, code: node.value, attrs: node.attrs, defaultHtml })
       return marker(blocks.length - 1)
     },
     async apply(html) {
