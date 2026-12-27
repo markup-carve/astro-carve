@@ -186,37 +186,49 @@ function upgradeHints(source: string, wikilinks: boolean): string[] {
 }
 
 /** Text used by Astro's heading metadata. The engine supplies the resolved id. */
-function headingText(nodes: readonly unknown[], symbols: Readonly<Record<string, string>>): string {
+function headingText(nodes: readonly unknown[], options: RenderOptions): string {
+  const symbols = options.symbols ?? {}
   let out = ''
   for (const value of nodes) {
     if (!value || typeof value !== 'object') continue
     const node = value as Record<string, unknown>
     if (node.type === 'text' || node.type === 'code' || node.type === 'math' || node.type === 'literal_inline') out += String(node.value ?? '')
     else if (node.type === 'soft_break' || node.type === 'hard_break') out += ' '
-    else if (node.type === 'smart_punctuation') out += String(node.glyph ?? node.source ?? '')
+    else if (node.type === 'smart_punctuation') out += String((options.smartTypography === false ? node.source : node.glyph) ?? node.source ?? '')
     else if (node.type === 'image') out += String(node.alt ?? '')
     else if (node.type === 'autolink') out += String(node.text ?? node.href ?? '')
     else if (node.type === 'mention') out += `@${String(node.target ?? '')}`
     else if (node.type === 'tag') out += `#${String(node.name ?? '')}`
-    else if (node.type === 'symbol') out += symbols[String(node.name)] ?? `:${String(node.name)}:`
+    else if (node.type === 'symbol') out += Object.hasOwn(symbols, String(node.name)) ? symbols[String(node.name)] : `:${String(node.name)}:`
     else if (node.type === 'abbreviation') out += String(node.key ?? '')
     else if (node.type === 'non_breaking_space') out += '\u00a0'
-    else if (Array.isArray(node.children) && node.type !== 'inline_footnote') out += headingText(node.children, symbols)
+    else if (Array.isArray(node.children) && node.type !== 'inline_footnote') {
+      // An extension such as a wiki link can hold its text only as the fallback.
+      const content = node.type === 'inline_extension' && node.children.length === 0 && Array.isArray(node.fallback) ? node.fallback : node.children
+      const text = headingText(content, options)
+      const link = node.source as { form?: string; body?: string } | undefined
+      // Without a label, a wiki link shows its page and not the fragment.
+      const unlabeled = node.name === 'carve.wiki' && link?.form === 'inline' && !link.body?.includes('|')
+      out += unlabeled ? text.split('#', 1)[0]!.trim() || text : text
+    }
   }
   return out
 }
 
-function headingsOf(document: DocumentNode, symbols: Readonly<Record<string, string>>): CarveTransformResult['headings'] {
+function headingsOf(document: DocumentNode, options: RenderOptions): CarveTransformResult['headings'] {
   const headings: CarveTransformResult['headings'] = []
   const visit = (nodes: readonly unknown[]): void => {
     for (const value of nodes) {
       if (!value || typeof value !== 'object') continue
       const node = value as Record<string, unknown>
-      if (node.type === 'heading') headings.push({
-        depth: Number(node.level),
-        slug: String((node.attrs as { id?: string } | undefined)?.id ?? node.generatedId ?? ''),
-        text: headingText(Array.isArray(node.children) ? node.children : [], symbols),
-      })
+      if (node.type === 'heading') {
+        const id = String((node.attrs as { id?: string } | undefined)?.id ?? node.generatedId ?? '')
+        headings.push({
+          depth: Number(node.level) + (options.headingShift ?? 0),
+          slug: id && (options.idPrefix ?? '') + id,
+          text: headingText(Array.isArray(node.children) ? node.children : [], options),
+        })
+      }
       if (Array.isArray(node.children)) visit(node.children)
     }
   }
@@ -259,7 +271,7 @@ export function renderCarve(
   })
   const lintOptions = options.lint === true ? {} : options.lint || undefined
   const lintDiagnostics = lintOptions
-    ? lint(source, { extensions, includes, platforms: lintOptions.platforms,
+    ? lint(source, { extensions, headingIds: renderOpts.headingIds, includes, platforms: lintOptions.platforms,
         rules: lintRules(lintOptions) })
         .filter(diagnostic => lintOptions.hints || diagnostic.severity !== 'hint')
     : []
@@ -269,8 +281,13 @@ export function renderCarve(
     : null
   const parseFm = options.parseFrontmatter ?? true
   const frontmatterData = parseFm && frontmatter ? parseFrontmatterData(frontmatter) : {}
-  const diagnostics = [...parsed.diagnostics, ...rendered.diagnostics.filter(diagnostic => diagnostic.channel === 'render-loss'), ...lintDiagnostics]
-  const warningMessages = [...diagnostics.map(diagnostic => diagnosticMessage(diagnostic, source, documentPath, includeRoot)), ...wikiWarnings]
+  const diagnostics = [...parsed.diagnostics, ...rendered.diagnostics.filter(diagnostic => diagnostic.channel === 'render-loss')]
+  const message = (diagnostic: Diagnostic): string => diagnosticMessage(diagnostic, source, documentPath, includeRoot)
+  const found = diagnostics.map(message)
+  const seen = new Set(found)
+  // The linter repeats what the parser found.
+  const linted = lintDiagnostics.map(message).filter(text => !seen.has(text))
+  const warningMessages = [...found, ...linted, ...wikiWarnings]
   if (options.upgradeHints) warningMessages.push(...upgradeHints(source, Boolean(wiki)))
   const suppressed = parsed.suppressedDiagnostics + rendered.suppressedDiagnostics
   if (suppressed) warningMessages.push(`${suppressed} more diagnostics were not reported`)
@@ -287,7 +304,7 @@ export function renderCarve(
     source,
     frontmatter,
     frontmatterData,
-    headings: headingsOf(parsed.tree, renderOpts.symbols ?? {}),
+    headings: headingsOf(parsed.tree, renderOpts),
     dependencies,
     warnings: warningMessages,
   }
