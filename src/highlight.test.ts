@@ -4,10 +4,11 @@ import type { LoaderContext } from 'astro/loaders'
 import { carveLoader } from './loader.js'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { parseFragment } from 'parse5'
 import type { Plugin } from 'vite'
 import { describe, expect, test, vi } from 'vitest'
 import { codeCollector, createCarveHighlighter, highlighterFor } from './highlight.js'
-import { renderCarve } from './transform.js'
+import { renderCarve, type CarveTransformOptions } from './transform.js'
 import { carveVitePlugin } from './vite-plugin.js'
 
 async function render(source: string, options = {}) {
@@ -81,6 +82,34 @@ describe('Shiki highlighting', () => {
     expect(html).toContain('data-x="1"')
     expect(html).toContain('title="src/a.js"')
   })
+
+  test.each([['`highlight: true`', true], ['options', { themes: { light: 'github-light', dark: 'github-dark' }, wrap: true }]] as const)(
+    'writes the same attributes as the engine with %s', async (_, highlight) => {
+      const source = '{#ex .wide srcdoc=a style="color:red" title="a \\" & <b>" href="file:///a" data-language=demo tabindex=1 hidden=""}\n``` js "T"\nlet a\n```\n\n{style="background:url(//example.com/a)"}\n``` js\nlet b\n```\n^ Caption\n'
+      const plugin = async (on: CarveTransformOptions['highlight']) => {
+        const transform = carveVitePlugin({ highlight: on, render: { idPrefix: 'p-' } }).transform as unknown as (this: unknown, s: string, id: string) => Promise<{ code: string }>
+        const { code } = await transform.call({ warn: vi.fn(), addWatchFile: vi.fn() }, source, join(tmpdir(), 'a.crv'))
+        return JSON.parse(/^export const html = (.*);$/m.exec(code)![1]!) as string
+      }
+      const attributes = (html: string) => [...html.matchAll(/<pre(?:"[^"]*"|[^">])*>/g)].map(([tag]) => {
+        const [pre] = parseFragment(tag).childNodes
+        return new Map(pre && 'attrs' in pre ? pre.attrs.map(a => [a.name, a.value]) : [])
+      })
+      const plain = attributes(await plugin(false))
+      const shiki = attributes(await plugin(highlight))
+      expect(shiki).toHaveLength(2)
+      expect(shiki[0]!.get('id')).toBe('p-ex')
+      expect(shiki[0]!.get('style')).toMatch(/^.*#24292e.*;color:red/)
+      expect(shiki[0]!.get('class')).toMatch(/^shiki .* ?wide$/)
+      expect(shiki[0]!.has('srcdoc')).toBe(false)
+      expect(shiki[0]!.get('href')).toBe('')
+      expect(shiki[1]!.get('style')).not.toContain('url(')
+      for (const [i, map] of shiki.entries()) {
+        const added = i === 0 ? [] : ['class', 'style', 'tabindex', 'data-language']
+        expect([...map.keys()].sort()).toEqual([...new Set([...plain[i]!.keys(), ...added])].sort())
+        for (const [name, value] of plain[i]!) if (name !== 'class' && name !== 'style') expect(map.get(name)).toBe(value)
+      }
+    })
 
   test('numbers and highlights lines on a plain code block', async () => {
     const html = await render('{.line-numbers data-line-start=42 data-highlight=1,3-5}\n```js\na\nb\nc\n```\n')
