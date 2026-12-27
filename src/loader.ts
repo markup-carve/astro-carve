@@ -1,4 +1,5 @@
 import type { Loader } from 'astro/loaders'
+import { existsSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { isAbsolute, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -17,10 +18,13 @@ export interface CarveLoaderOptions extends CarveTransformOptions {
 /** Load file-backed Carve entries into Astro 5+ content collections. */
 export function carveLoader(options: CarveLoaderOptions): Loader {
   let cleanup: (() => void) | undefined
+  // One sync at a time, so an older read of a file cannot finish after a newer one.
+  let queue: Promise<unknown> = Promise.resolve()
   return {
     name: 'astro-carve:loader',
     async load(context) {
       cleanup?.()
+      await queue
       const projectRoot = fileURLToPath(context.config.root)
       const base = options.base instanceof URL ? fileURLToPath(options.base) : resolve(projectRoot, options.base)
       const pattern = options.pattern ?? '**/*.crv'
@@ -48,7 +52,8 @@ export function carveLoader(options: CarveLoaderOptions): Loader {
         const id = options.generateId?.({ entry, data }) ?? defaultEntryId(base, file, data)
         if (!id) throw new Error(`${file}: collection id must not be empty`)
         const owner = owners.get(id)
-        if (owner && owner !== file) throw new Error(`Duplicate Carve collection id ${id}: ${owner} and ${file}`)
+        // A move can report the new path before the old one is gone from the map.
+        if (owner && owner !== file && existsSync(owner)) throw new Error(`Duplicate Carve collection id ${id}: ${owner} and ${file}`)
         let html = result.html
         const imagePaths: string[] = []
         const images = localImages(html).filter(image => /\.(?:jpeg|jpg|png|tiff|webp|gif|svg|avif)$/i.test(image.src))
@@ -74,12 +79,17 @@ export function carveLoader(options: CarveLoaderOptions): Loader {
           html = html.slice(0, image.tagStart) + tag + html.slice(image.tagEnd)
         }
         const parsed = await context.parseData({ id, data, filePath: file })
-        for (const [oldId, oldOwner] of owners) {
+        // Only a file synced before can have an older id.
+        if (dependencies.has(file)) for (const [oldId, oldOwner] of owners) {
           if (oldOwner === file && oldId !== id) { context.store.delete(oldId); owners.delete(oldId) }
         }
         for (const warning of result.warnings) context.logger.warn(`${file}: ${warning}`)
-        context.store.set({ id, data: parsed, body: source, filePath: relative(projectRoot, file).split(sep).join('/'),
-          digest: context.generateDigest({ source, html }), rendered: { html, metadata: { imagePaths, frontmatter: parsed, headings: result.headings } }, assetImports: imagePaths })
+        const filePath = relative(projectRoot, file).split(sep).join('/')
+        context.store.set({ id, data: parsed, body: source, filePath,
+          digest: context.generateDigest({ source, html, filePath }), rendered: { html, metadata: { imagePaths, frontmatter: parsed, headings: result.headings } }, assetImports: imagePaths })
+        // Astro 5 forgets the images of an entry whose digest did not change; its own glob loader repeats them too.
+        const assets = context.store.get(id)?.assetImports
+        if (assets?.length) (context.store as { addAssetImports?: (assets: string[], filePath: string) => void }).addAssetImports?.(assets, filePath)
         owners.set(id, file)
         ids.add(id)
         dependencies.set(file, new Set(result.dependencies.map(dependency => resolve(dependency))))
@@ -92,14 +102,20 @@ export function carveLoader(options: CarveLoaderOptions): Loader {
         const watcher = context.watcher
         watcher.add([base, ...(wikiIndex?.bases.map(b => b.dir) ?? [])])
         const onUpdate = async (file: string, relink = false): Promise<void> => {
-          file = resolve(file)
+          let current = file
+          const resync = async (owner: string): Promise<void> => {
+            // Its own unlink event is still to come and must not stop the other entries.
+            if (!existsSync(owner)) return
+            current = owner
+            await sync(owner)
+          }
           try {
             if (wikiIndex?.covers(file)) {
               const before = wikiIndex.snapshot()
               wikiIndex.invalidate()
               // A target that appears, disappears or changes its slug moves links in other entries.
               if (relink || wikiIndex.snapshot() !== before) {
-                for (const owner of new Set(owners.values())) if (owner !== file) await sync(owner)
+                for (const owner of new Set(owners.values())) if (owner !== file) await resync(owner)
               }
             }
             const inside = relative(base, file)
@@ -108,18 +124,27 @@ export function carveLoader(options: CarveLoaderOptions): Loader {
             const matches = await glob(patterns, { cwd: base, absolute: true })
             const affected = new Set([...dependencies].filter(([, deps]) => deps.has(file)).map(([owner]) => owner))
             if (matches.some(match => resolve(match) === file)) affected.add(file)
-            for (const owner of affected) await sync(owner)
-          } catch (error) { context.logger.error(String(error)) }
+            for (const owner of affected) await resync(owner)
+          } catch (error) {
+            const message = String(error)
+            context.logger.error(message.includes(current) ? message : `${current}: ${message}`)
+          }
         }
-        const onAdd = (file: string): Promise<void> => onUpdate(file, true)
-        const onChange = (file: string): Promise<void> => onUpdate(file)
+        const enqueue = (task: () => Promise<void>): Promise<void> => {
+          const run = queue.then(task)
+          queue = run.catch(() => {})
+          return run
+        }
+        const onAdd = (file: string): Promise<void> => enqueue(() => onUpdate(resolve(file), true))
+        const onChange = (file: string): Promise<void> => enqueue(() => onUpdate(resolve(file)))
         watcher.on('add', onAdd)
         watcher.on('change', onChange)
-        const onUnlink = async (file: string): Promise<void> => {
-          file = resolve(file)
-          for (const [id, owner] of owners) if (owner === file) { context.store.delete(id); owners.delete(id); dependencies.delete(file) }
+        const onUnlink = (path: string): Promise<void> => enqueue(async () => {
+          const file = resolve(path)
+          for (const [id, owner] of owners) if (owner === file) { context.store.delete(id); owners.delete(id) }
+          dependencies.delete(file)
           await onUpdate(file, true)
-        }
+        })
         watcher.on('unlink', onUnlink)
         cleanup = () => { watcher.off('add', onAdd); watcher.off('change', onChange); watcher.off('unlink', onUnlink) }
       }

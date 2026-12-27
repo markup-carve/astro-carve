@@ -186,7 +186,7 @@ describe('Shiki highlighting', () => {
       writeFileSync(join(root, 'page.crv'), '``` ts\nlet a\n```\n')
       const store = new Map<string, any>()
       const context = { config: { root: pathToFileURL(root + '/'), markdown: { shikiConfig: { theme: 'nord', themes: {}, langs: [], wrap: false, transformers: [] } } },
-        store: { set: (e: any) => store.set(e.id, e), keys: () => [...store.keys()], delete: () => {} },
+        store: { get: (id: string) => store.get(id), set: (e: any) => store.set(e.id, e), keys: () => [...store.keys()], delete: () => {} },
         parseData: async ({ data }: any) => data, generateDigest: JSON.stringify, logger: { warn: vi.fn() } } as unknown as LoaderContext
       await carveLoader({ base: root, highlight: true }).load(context)
       expect(store.get('page').rendered.html).toContain('class="shiki nord"')
