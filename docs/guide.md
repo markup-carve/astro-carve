@@ -72,7 +72,8 @@ Each `.crv` module exports:
 | `frontmatterData` | `Record<string, unknown>`                  | YAML metadata, including nested values and dates.       |
 
 A file whose first line is `---` with no closing `---` line is frontmatter to
-its end, so the page renders empty. Write a thematic break as `***`.
+its end, so the page renders empty, or fails when that text is not a YAML
+mapping. Write a thematic break as `***`.
 
 Carve does not interpret frontmatter itself. This integration parses YAML
 metadata for imports, page layouts, and collections. Non-YAML imports retain

@@ -255,7 +255,7 @@ describe('wiki links', () => {
     const watcher = Object.assign(new EventEmitter(), { add: vi.fn() })
     const store = new Map<string, any>()
     const logger = { warn: vi.fn(), error: vi.fn() }
-    const context = { config: { root: pathToFileURL(root + '/') }, store: { set: (e: any) => store.set(e.id, e), keys: () => [...store.keys()], delete: (id: string) => store.delete(id) },
+    const context = { config: { root: pathToFileURL(root + '/') }, store: { get: (id: string) => store.get(id), set: (e: any) => store.set(e.id, e), keys: () => [...store.keys()], delete: (id: string) => store.delete(id) },
       watcher, parseData: async ({ data }: any) => data, generateDigest: JSON.stringify, logger } as unknown as LoaderContext
     await carveLoader({ base: './docs', wikilinks: { collections: [{ base: './docs', url: '/docs/{id}/' }] } }).load(context)
     expect(store.get('home').rendered.html).toContain('href="lions"')
@@ -272,7 +272,7 @@ describe('wiki links', () => {
     const root = site({ 'docs/home.crv': 'See :wiki[Lions].\n', 'animals/lions.crv': '# Lions\n' })
     const watcher = Object.assign(new EventEmitter(), { add: vi.fn() })
     const store = new Map<string, any>()
-    const context = { config: { root: pathToFileURL(root + '/') }, store: { set: (e: any) => store.set(e.id, e), keys: () => [...store.keys()], delete: (id: string) => store.delete(id) },
+    const context = { config: { root: pathToFileURL(root + '/') }, store: { get: (id: string) => store.get(id), set: (e: any) => store.set(e.id, e), keys: () => [...store.keys()], delete: (id: string) => store.delete(id) },
       watcher, parseData: async ({ data }: any) => data, generateDigest: JSON.stringify, logger: { warn: vi.fn(), error: vi.fn() } } as unknown as LoaderContext
     await carveLoader({ base: './docs', wikilinks: { collections: [{ base: './animals', url: '/animals/{id}/' }] } }).load(context)
     expect(store.get('home').rendered.html).toContain('href="/animals/lions/"')
