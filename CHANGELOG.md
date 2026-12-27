@@ -6,6 +6,16 @@ Rendering is done by the Carve engine (`@markup-carve/carve`), so an engine
 change can alter output with no plugin diff. Engine bumps therefore get an
 entry of their own.
 
+## 0.2.4 - 2026-12-27
+
+Highlighted code blocks in Astro now follow the same attribute rules as the rest of the page.
+
+### Fixes
+
+- With highlighting on, a code block takes its attributes from the engine, which drops the ones it does not allow. `idPrefix` applies too, a written `title` wins over the fence title, and a written `style` is added to the theme's style (#81).
+
+**Full Changelog**: https://github.com/markup-carve/astro-carve/compare/0.2.3...0.2.4
+
 ## 0.2.3 - 2026-12-19
 
 Astro pages, imports and collections now use Carve 0.2.3 (#76).
