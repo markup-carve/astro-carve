@@ -68,6 +68,39 @@ describe('CSV table includes', () => {
 })
 
 describe('lint', () => {
+  test('encodes each file once for all of its warnings', () => {
+    const source = '{{ part.crv }}\n\n' + '[x](#missing)\n\n'.repeat(20)
+    const part = '[y](#gone)\n\n'.repeat(20)
+    const root = site({ 'part.crv': part })
+    const encode = vi.spyOn(Buffer, 'from')
+    try {
+      const { warnings } = renderCarve(source, { lint: true }, join(root, 'page.crv'), root)
+      const encoded = encode.mock.calls.map(([text]) => text as unknown)
+      expect(warnings).toHaveLength(40)
+      expect(encoded.filter(text => text === source)).toHaveLength(1)
+      expect(encoded.filter(text => text === part)).toHaveLength(1)
+      expect(warnings.at(-1)).toContain('(line 41, column 1)')
+      expect(warnings.some(text => text.endsWith(`(line 39, column 1 of ${join(root, 'part.crv')})`))).toBe(true)
+    } finally {
+      encode.mockRestore()
+    }
+  })
+
+  test('counts columns in code points, also behind several warnings on one line', () => {
+    const { warnings } = renderCarve('Ä\r\n\r\né 😀 [x](#a) 漢 [y](#b)\r\n', { lint: true })
+    expect(warnings.map(text => text.slice(text.lastIndexOf('(')))).toEqual(['(line 3, column 5)', '(line 3, column 15)'])
+  })
+
+  test('counts no column for a byte-order mark', () => {
+    const root = site({ 'part.crv': '\uFEFFé [x](#missing)\n' })
+    const positions = (text: string) => renderCarve(text, { lint: true }, join(root, 'page.crv'), root).warnings.map(warning => /\(line \d+, column \d+/.exec(warning)?.[0])
+    expect(positions('\uFEFFé [x](#missing)\n')).toEqual(['(line 1, column 3'])
+    expect(positions('{{ part.crv }}\n')).toEqual(['(line 1, column 3'])
+    writeFileSync(join(root, 'part.crv'), '\uFEFF= A\n\n[x](javascript:x)\n')
+    expect(positions('{{ part.crv }}\n')).toEqual(['(line 3, column 1'])
+    expect(positions('{{ part.crv#A }}\n')).toEqual(['(line 3, column 1'])
+  })
+
   const source = '# A\n\n# A\n\nGo to [x](#nowhere). Fixes #12.\n'
 
   test('is off by default', () => {
@@ -176,6 +209,42 @@ describe('upgradeHints', () => {
     expect(headings('= "A" -- b')[0]!.text).toBe('“A” – b')
     expect(headings('= See :wiki[Page] :wiki[Page#x] :wiki[#x] :wiki[Page#x|C#]', { wikilinks: true })[0]!.text).toBe('See Page Page #x C#')
     expect(headings('= A :constructor: :x:', { render: { symbols: { x: 'X' } } })[0]!.text).toBe('A :constructor: X')
+  })
+
+  test('refuses an oversized include with a byte-order mark instead of cutting it', () => {
+    const cap = 8388608
+    const root = site({ 'big.crv': '\uFEFF%%%\n' + 'x'.repeat(cap - 15) + '\n%%%\n\nABC \u{1F600} lost\n' })
+    const { html, warnings } = renderCarve('{{ big.crv }}\n', {}, join(root, 'page.crv'), root)
+    expect(html).toContain('{{ big.crv }}')
+    expect(warnings.join()).toContain('include-budget')
+  })
+
+  test('reading heading metadata renders no code block twice', () => {
+    const codeBlockRenderer = vi.fn(() => undefined)
+    renderCarve('= A\n\n{{ $missing }}\n\n``` js\n1\n```\n', {}, undefined, undefined, undefined, [], codeBlockRenderer)
+    expect(codeBlockRenderer).toHaveBeenCalledTimes(1)
+  })
+
+  test('heading metadata is empty under a profile that writes headings as text', () => {
+    const source = '= A\n\n> == B\n\n- c\n\n  == D'
+    for (const profile of ['comment', 'minimal'] as const) {
+      const { headings, html } = renderCarve(source, { render: { profile } })
+      expect(html).not.toMatch(/<h\d/)
+      expect(headings).toEqual([])
+    }
+    for (const profile of ['full', 'article'] as const) {
+      expect(renderCarve(source, { render: { profile } }).headings.map(heading => heading.slug)).toEqual(['A', 'B', 'D'])
+    }
+  })
+
+  test('heading metadata has the text and the ids of expanded snippets', () => {
+    const source = '{$name}: Carve\n\n= About {{ $name }}\n\n== {{ $none }}'
+    const { headings, html } = renderCarve(source, { render: { headingShift: 1, idPrefix: 'doc-' } })
+    expect(headings).toEqual([
+      { depth: 2, slug: 'doc-About-Carve', text: 'About Carve' },
+      { depth: 3, slug: 'doc-none', text: '{{ $none }}' },
+    ])
+    for (const { slug } of headings) expect(html).toContain(`id="${slug}"`)
   })
 
   test('reports 0.1 wiki links when wikilinks is on', () => {

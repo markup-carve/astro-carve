@@ -2,6 +2,8 @@ import {
   includeDependencies,
   lint,
   parseWithDiagnostics,
+  render,
+  renderView,
   renderWithDiagnostics,
   type Diagnostic,
   type DocumentNode,
@@ -161,19 +163,60 @@ function metadataModule(data: Record<string, unknown>): string[] {
   return lines
 }
 
-/**
- * Render Carve source to the data an Astro/Vite module needs. Pure and
- * synchronous so it can be unit tested directly without a Vite pipeline.
- */
-/** Render a 0.2 diagnostic with its UTF-8 byte range as an author-facing location. */
-function diagnosticMessage(diagnostic: Diagnostic, source: string, sourcePath?: string, includeRoot?: string): string {
+const INCLUDE_BYTES = 8388608
+
+/** Drops the byte-order mark of included files, which the engine counts in a section but not in a whole file. */
+function markless(resolve: ReturnType<typeof fileSystemResolver>): ReturnType<typeof fileSystemResolver> {
+  return request => {
+    const answer = resolve(request)
+    if (!('text' in answer)) return answer
+    const { text } = answer
+    // The engine refuses a text over its cap by this length.
+    if (Buffer.byteLength(text) > INCLUDE_BYTES) return answer
+    if (typeof text === 'string') return { ...answer, text: text.replace(/^\uFEFF/, '') }
+    return text[0] === 0xef && text[1] === 0xbb && text[2] === 0xbf ? { ...answer, text: text.subarray(3) } : answer
+  }
+}
+
+interface SourcePositions {
+  lines: Uint32Array
+  columns: Uint32Array
+}
+
+/** The line and column at each UTF-8 byte offset of `text`, both from 1. Columns count code points; a byte-order mark takes none. */
+function sourcePositions(text: string): SourcePositions {
+  const bytes = Buffer.from(text)
+  const marked = text.startsWith('\uFEFF')
+  const lines = new Uint32Array(bytes.length + 1)
+  const columns = new Uint32Array(bytes.length + 1)
+  let line = 1
+  let column = 1
+  lines[0] = line
+  columns[0] = column
+  for (let at = 0; at < bytes.length; at++) {
+    const byte = bytes[at]!
+    if (byte === 0x0a) {
+      line++
+      column = 1
+    } else if ((byte & 0xc0) !== 0x80 && !(at === 0 && marked)) column++
+    lines[at + 1] = line
+    columns[at + 1] = column
+  }
+  return { lines, columns }
+}
+
+/** Render a 0.2 diagnostic with its UTF-8 byte range as an author-facing location. `positions` holds each file once. */
+function diagnosticMessage(diagnostic: Diagnostic, source: string, positions: Map<string | undefined, SourcePositions>, sourcePath?: string, includeRoot?: string): string {
   if (!diagnostic.range) return `${diagnostic.message} [${diagnostic.code}]`
   const diagnosticPath = diagnostic.file && includeRoot ? resolvePath(includeRoot, diagnostic.file) : undefined
-  const text = diagnosticPath ? readFileSync(diagnosticPath, 'utf8') : source
-  const before = Buffer.from(text).subarray(0, diagnostic.range.startOffset).toString('utf8')
-  const lines = before.split('\n')
-  const line = lines.length
-  const column = [...(lines.at(-1) ?? '')].length + 1
+  let known = positions.get(diagnosticPath)
+  if (!known) {
+    known = sourcePositions(diagnosticPath ? readFileSync(diagnosticPath, 'utf8').replace(/^\uFEFF/, '') : source)
+    positions.set(diagnosticPath, known)
+  }
+  const offset = Math.min(diagnostic.range.startOffset, known.lines.length - 1)
+  const line = known.lines[offset]
+  const column = known.columns[offset]
   const file = diagnosticPath && diagnosticPath !== sourcePath ? ` of ${diagnosticPath}` : ''
   return `${diagnostic.message} [${diagnostic.code}] (line ${line}, column ${column}${file})`
 }
@@ -217,7 +260,10 @@ function headingText(nodes: readonly unknown[], options: RenderOptions): string 
   return out
 }
 
+/** The headings of a tree before the heading shift, with the ids that the page gives them. */
 function headingsOf(document: DocumentNode, options: RenderOptions): CarveTransformResult['headings'] {
+  // A profile that does not allow headings writes every one as text.
+  if (options.profile && !render('= A', { profile: options.profile }).includes('<h1')) return []
   const headings: CarveTransformResult['headings'] = []
   const visit = (nodes: readonly unknown[]): void => {
     for (const value of nodes) {
@@ -238,7 +284,10 @@ function headingsOf(document: DocumentNode, options: RenderOptions): CarveTransf
   return headings
 }
 
-/** Convert one Carve 0.2 tree into the values shared by Astro pages, imports and collections. */
+/**
+ * Convert one Carve 0.2 tree into the values shared by Astro pages, imports and collections. Pure and
+ * synchronous so it can be unit tested directly without a Vite pipeline.
+ */
 export function renderCarve(
   source: string,
   options: CarveTransformOptions = {},
@@ -265,12 +314,17 @@ export function renderCarve(
   const includeRoot = options.includeRoot ?? defaultIncludeRoot ?? (documentPath ? dirname(documentPath) : undefined)
   if (includeRoot !== undefined && !isAbsolute(includeRoot)) throw new Error('Carve includeRoot must be an absolute path')
   const includes = documentPath && (options.includes ?? true) && includeRoot
-    ? { resolver: fileSystemResolver(includeRoot), file: relative(includeRoot, documentPath).split('\\').join('/') }
+    ? { resolver: markless(fileSystemResolver(includeRoot)), file: relative(includeRoot, documentPath).split('\\').join('/') }
     : undefined
   const parsed = parseWithDiagnostics(source, { extensions, headingIds: renderOpts.headingIds, includes })
   const rendered = renderWithDiagnostics(parsed.tree, {
     ...renderOpts, extensions, renderers, ...(codeBlockRenderer ? { codeBlockRenderer } : {}),
   })
+  // Only snippets make the rendered view differ from the parsed tree, and each use or include starts with these
+  // braces. The view already has the shifted levels.
+  const headings = source.includes('{{')
+    ? headingsOf(renderView(parsed.tree, { ...renderOpts, extensions, renderers }), { ...renderOpts, headingShift: 0 })
+    : headingsOf(parsed.tree, renderOpts)
   const lintOptions = options.lint === true ? {} : options.lint || undefined
   const lintDiagnostics = lintOptions
     ? lint(source, { extensions, headingIds: renderOpts.headingIds, includes, platforms: lintOptions.platforms,
@@ -284,7 +338,8 @@ export function renderCarve(
   const parseFm = options.parseFrontmatter ?? true
   const frontmatterData = parseFm && frontmatter ? parseFrontmatterData(frontmatter) : {}
   const diagnostics = [...parsed.diagnostics, ...rendered.diagnostics.filter(diagnostic => diagnostic.channel === 'render-loss')]
-  const message = (diagnostic: Diagnostic): string => diagnosticMessage(diagnostic, source, documentPath, includeRoot)
+  const positions = new Map<string | undefined, SourcePositions>()
+  const message = (diagnostic: Diagnostic): string => diagnosticMessage(diagnostic, source, positions, documentPath, includeRoot)
   const found = diagnostics.map(message)
   const seen = new Set(found)
   // The linter repeats what the parser found.
@@ -306,7 +361,7 @@ export function renderCarve(
     source,
     frontmatter,
     frontmatterData,
-    headings: headingsOf(parsed.tree, renderOpts),
+    headings,
     dependencies,
     warnings: warningMessages,
   }

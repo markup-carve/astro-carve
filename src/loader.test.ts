@@ -160,6 +160,33 @@ it('names the file a development error comes from', async () => {
   } finally { rmSync(root, { recursive: true, force: true }) }
 })
 
+it.each([['title: [open', 'YAMLException: '], ['- one', 'TypeError: Carve frontmatter must be a mapping']])('starts the first load error for %j with the file', async (yaml, reason) => {
+  const root = mkdtempSync(join(tmpdir(), 'carve-loader-first-'))
+  const { context, loaderContext, change } = harness(root)
+  const file = join(root, 'page.crv')
+  try {
+    writeFileSync(file, `---\n${yaml}\n---\n\nText`)
+    const error: Error = await carveLoader({ base: root }).load(loaderContext).then(() => { throw new Error('loaded') }, error => error)
+    expect(error.message.startsWith(`${file}: ${reason}`)).toBe(true)
+    writeFileSync(file, 'Text')
+    await carveLoader({ base: root }).load(loaderContext)
+    writeFileSync(file, `---\n${yaml}\n---\n\nText`)
+    await change('change', file)
+    expect(context.logger.error).toHaveBeenCalledWith(error.message)
+  } finally { rmSync(root, { recursive: true, force: true }) }
+})
+
+it('keeps an Astro schema error of the first load as it is', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'carve-loader-astro-error-'))
+  const { context, loaderContext } = harness(root)
+  try {
+    writeFileSync(join(root, 'page.crv'), 'Text')
+    const rejected = Object.assign(new Error('schema rejected'), { type: 'AstroError', hint: 'See the schema' })
+    context.parseData.mockRejectedValueOnce(rejected)
+    await expect(carveLoader({ base: root }).load(loaderContext)).rejects.toBe(rejected)
+  } finally { rmSync(root, { recursive: true, force: true }) }
+})
+
 it.each([['add', 'unlink'], ['unlink', 'add']])('keeps a moved entry when %s is reported before %s', async (...events) => {
   const root = mkdtempSync(join(tmpdir(), 'carve-loader-rename-'))
   const { context, loaderContext, store, change } = harness(root)

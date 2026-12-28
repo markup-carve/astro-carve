@@ -96,7 +96,14 @@ export function carveLoader(options: CarveLoaderOptions): Loader {
         context.watcher?.add([file, ...result.dependencies])
       }
       const files = await glob(patterns, { cwd: base, absolute: true })
-      for (const file of files.map(file => resolve(file)).sort()) await sync(file)
+      for (const file of files.map(file => resolve(file)).sort()) {
+        try { await sync(file) } catch (error) {
+          const message = String(error)
+          // Astro's own errors carry the file as their location, and a wrapper would drop their hint.
+          if (message.includes(file) || (error as { type?: unknown } | null)?.type === 'AstroError') throw error
+          throw new Error(`${file}: ${message}`, { cause: error })
+        }
+      }
       for (const id of context.store.keys()) if (!ids.has(id)) context.store.delete(id)
       if (context.watcher) {
         const watcher = context.watcher

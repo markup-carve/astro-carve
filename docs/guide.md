@@ -310,8 +310,9 @@ collection frontmatter is rejected; imports still expose the raw format and text
 Local image paths are processed by Astro's asset pipeline. Keep public assets
 as root-relative URLs. Missing local images fail the build. Includes use the project root as their containment root
 and are watched for changes. The loader updates entries after source edits,
-include edits, ID changes, and file removal. Failed schema validation stops
-the build; development errors identify the affected source file.
+include edits, ID changes, and file removal. Malformed frontmatter and failed
+schema validation stop the build; build and development errors identify the
+affected source file.
 
 Page routes, imports, and collections retain native Carve table rendering,
 including merged cells and captions. Page routes remain opt-in. If an Astro
