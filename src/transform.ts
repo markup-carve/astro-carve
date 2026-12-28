@@ -163,12 +163,16 @@ function metadataModule(data: Record<string, unknown>): string[] {
   return lines
 }
 
+const INCLUDE_BYTES = 8388608
+
 /** Drops the byte-order mark of included files, which the engine counts in a section but not in a whole file. */
 function markless(resolve: ReturnType<typeof fileSystemResolver>): ReturnType<typeof fileSystemResolver> {
   return request => {
     const answer = resolve(request)
     if (!('text' in answer)) return answer
     const { text } = answer
+    // The engine refuses a text over its cap by this length.
+    if (Buffer.byteLength(text) > INCLUDE_BYTES) return answer
     if (typeof text === 'string') return { ...answer, text: text.replace(/^\uFEFF/, '') }
     return text[0] === 0xef && text[1] === 0xbb && text[2] === 0xbf ? { ...answer, text: text.subarray(3) } : answer
   }

@@ -211,6 +211,14 @@ describe('upgradeHints', () => {
     expect(headings('= A :constructor: :x:', { render: { symbols: { x: 'X' } } })[0]!.text).toBe('A :constructor: X')
   })
 
+  test('refuses an oversized include with a byte-order mark instead of cutting it', () => {
+    const cap = 8388608
+    const root = site({ 'big.crv': '\uFEFF%%%\n' + 'x'.repeat(cap - 15) + '\n%%%\n\nABC \u{1F600} lost\n' })
+    const { html, warnings } = renderCarve('{{ big.crv }}\n', {}, join(root, 'page.crv'), root)
+    expect(html).toContain('{{ big.crv }}')
+    expect(warnings.join()).toContain('include-budget')
+  })
+
   test('reading heading metadata renders no code block twice', () => {
     const codeBlockRenderer = vi.fn(() => undefined)
     renderCarve('= A\n\n{{ $missing }}\n\n``` js\n1\n```\n', {}, undefined, undefined, undefined, [], codeBlockRenderer)
