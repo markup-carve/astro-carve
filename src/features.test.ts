@@ -96,6 +96,9 @@ describe('lint', () => {
     const positions = (text: string) => renderCarve(text, { lint: true }, join(root, 'page.crv'), root).warnings.map(warning => /\(line \d+, column \d+/.exec(warning)?.[0])
     expect(positions('\uFEFFé [x](#missing)\n')).toEqual(['(line 1, column 3'])
     expect(positions('{{ part.crv }}\n')).toEqual(['(line 1, column 3'])
+    writeFileSync(join(root, 'part.crv'), '\uFEFF= A\n\n[x](javascript:x)\n')
+    expect(positions('{{ part.crv }}\n')).toEqual(['(line 3, column 1'])
+    expect(positions('{{ part.crv#A }}\n')).toEqual(['(line 3, column 1'])
   })
 
   const source = '# A\n\n# A\n\nGo to [x](#nowhere). Fixes #12.\n'
@@ -206,6 +209,12 @@ describe('upgradeHints', () => {
     expect(headings('= "A" -- b')[0]!.text).toBe('“A” – b')
     expect(headings('= See :wiki[Page] :wiki[Page#x] :wiki[#x] :wiki[Page#x|C#]', { wikilinks: true })[0]!.text).toBe('See Page Page #x C#')
     expect(headings('= A :constructor: :x:', { render: { symbols: { x: 'X' } } })[0]!.text).toBe('A :constructor: X')
+  })
+
+  test('reading heading metadata renders no code block twice', () => {
+    const codeBlockRenderer = vi.fn(() => undefined)
+    renderCarve('= A\n\n{{ $missing }}\n\n``` js\n1\n```\n', {}, undefined, undefined, undefined, [], codeBlockRenderer)
+    expect(codeBlockRenderer).toHaveBeenCalledTimes(1)
   })
 
   test('heading metadata is empty under a profile that writes headings as text', () => {

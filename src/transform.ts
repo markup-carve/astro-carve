@@ -3,6 +3,7 @@ import {
   lint,
   parseWithDiagnostics,
   render,
+  renderView,
   renderWithDiagnostics,
   type Diagnostic,
   type DocumentNode,
@@ -162,6 +163,17 @@ function metadataModule(data: Record<string, unknown>): string[] {
   return lines
 }
 
+/** Drops the byte-order mark of included files, which the engine counts in a section but not in a whole file. */
+function markless(resolve: ReturnType<typeof fileSystemResolver>): ReturnType<typeof fileSystemResolver> {
+  return request => {
+    const answer = resolve(request)
+    if (!('text' in answer)) return answer
+    const { text } = answer
+    if (typeof text === 'string') return { ...answer, text: text.replace(/^\uFEFF/, '') }
+    return text[0] === 0xef && text[1] === 0xbb && text[2] === 0xbf ? { ...answer, text: text.subarray(3) } : answer
+  }
+}
+
 interface SourcePositions {
   lines: Uint32Array
   columns: Uint32Array
@@ -195,7 +207,6 @@ function diagnosticMessage(diagnostic: Diagnostic, source: string, positions: Ma
   const diagnosticPath = diagnostic.file && includeRoot ? resolvePath(includeRoot, diagnostic.file) : undefined
   let known = positions.get(diagnosticPath)
   if (!known) {
-    // The engine counts an included file without its byte-order mark.
     known = sourcePositions(diagnosticPath ? readFileSync(diagnosticPath, 'utf8').replace(/^\uFEFF/, '') : source)
     positions.set(diagnosticPath, known)
   }
@@ -299,20 +310,17 @@ export function renderCarve(
   const includeRoot = options.includeRoot ?? defaultIncludeRoot ?? (documentPath ? dirname(documentPath) : undefined)
   if (includeRoot !== undefined && !isAbsolute(includeRoot)) throw new Error('Carve includeRoot must be an absolute path')
   const includes = documentPath && (options.includes ?? true) && includeRoot
-    ? { resolver: fileSystemResolver(includeRoot), file: relative(includeRoot, documentPath).split('\\').join('/') }
+    ? { resolver: markless(fileSystemResolver(includeRoot)), file: relative(includeRoot, documentPath).split('\\').join('/') }
     : undefined
   const parsed = parseWithDiagnostics(source, { extensions, headingIds: renderOpts.headingIds, includes })
-  let view: DocumentNode | undefined
-  // Runs before the transforms of other extensions, which add numbers or permalinks to the headings.
-  const viewReader: ExtensionDefinition = {
-    name: 'astro-carve.view', version: '1', props: {}, slots: {},
-    documentTransform: { appliesTo: document => { view = document; return false }, transform: document => document },
-  }
-  // Only snippets make the view differ from the parsed tree, and each use or include starts with these braces.
-  const readView = source.includes('{{')
   const rendered = renderWithDiagnostics(parsed.tree, {
-    ...renderOpts, extensions: readView ? [viewReader, ...extensions] : extensions, renderers, ...(codeBlockRenderer ? { codeBlockRenderer } : {}),
+    ...renderOpts, extensions, renderers, ...(codeBlockRenderer ? { codeBlockRenderer } : {}),
   })
+  // Only snippets make the rendered view differ from the parsed tree, and each use or include starts with these
+  // braces. The view already has the shifted levels.
+  const headings = source.includes('{{')
+    ? headingsOf(renderView(parsed.tree, { ...renderOpts, extensions, renderers }), { ...renderOpts, headingShift: 0 })
+    : headingsOf(parsed.tree, renderOpts)
   const lintOptions = options.lint === true ? {} : options.lint || undefined
   const lintDiagnostics = lintOptions
     ? lint(source, { extensions, headingIds: renderOpts.headingIds, includes, platforms: lintOptions.platforms,
@@ -349,8 +357,7 @@ export function renderCarve(
     source,
     frontmatter,
     frontmatterData,
-    // The view already has the shifted levels.
-    headings: view ? headingsOf(view, { ...renderOpts, headingShift: 0 }) : headingsOf(parsed.tree, renderOpts),
+    headings,
     dependencies,
     warnings: warningMessages,
   }
