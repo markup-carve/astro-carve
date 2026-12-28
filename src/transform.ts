@@ -162,18 +162,15 @@ function metadataModule(data: Record<string, unknown>): string[] {
   return lines
 }
 
-/**
- * Render Carve source to the data an Astro/Vite module needs. Pure and
- * synchronous so it can be unit tested directly without a Vite pipeline.
- */
 interface SourcePositions {
   lines: Uint32Array
   columns: Uint32Array
 }
 
-/** The line and column at each UTF-8 byte offset of `text`, both from 1. Columns count code points. */
+/** The line and column at each UTF-8 byte offset of `text`, both from 1. Columns count code points; a byte-order mark takes none. */
 function sourcePositions(text: string): SourcePositions {
   const bytes = Buffer.from(text)
+  const marked = text.startsWith('\uFEFF')
   const lines = new Uint32Array(bytes.length + 1)
   const columns = new Uint32Array(bytes.length + 1)
   let line = 1
@@ -185,7 +182,7 @@ function sourcePositions(text: string): SourcePositions {
     if (byte === 0x0a) {
       line++
       column = 1
-    } else if ((byte & 0xc0) !== 0x80) column++
+    } else if ((byte & 0xc0) !== 0x80 && !(at === 0 && marked)) column++
     lines[at + 1] = line
     columns[at + 1] = column
   }
@@ -198,7 +195,8 @@ function diagnosticMessage(diagnostic: Diagnostic, source: string, positions: Ma
   const diagnosticPath = diagnostic.file && includeRoot ? resolvePath(includeRoot, diagnostic.file) : undefined
   let known = positions.get(diagnosticPath)
   if (!known) {
-    known = sourcePositions(diagnosticPath ? readFileSync(diagnosticPath, 'utf8') : source)
+    // The engine counts an included file without its byte-order mark.
+    known = sourcePositions(diagnosticPath ? readFileSync(diagnosticPath, 'utf8').replace(/^\uFEFF/, '') : source)
     positions.set(diagnosticPath, known)
   }
   const offset = Math.min(diagnostic.range.startOffset, known.lines.length - 1)
@@ -271,7 +269,10 @@ function headingsOf(document: DocumentNode, options: RenderOptions): CarveTransf
   return headings
 }
 
-/** Convert one Carve 0.2 tree into the values shared by Astro pages, imports and collections. */
+/**
+ * Convert one Carve 0.2 tree into the values shared by Astro pages, imports and collections. Pure and
+ * synchronous so it can be unit tested directly without a Vite pipeline.
+ */
 export function renderCarve(
   source: string,
   options: CarveTransformOptions = {},

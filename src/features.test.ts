@@ -91,6 +91,13 @@ describe('lint', () => {
     expect(warnings.map(text => text.slice(text.lastIndexOf('(')))).toEqual(['(line 3, column 5)', '(line 3, column 15)'])
   })
 
+  test('counts no column for a byte-order mark', () => {
+    const root = site({ 'part.crv': '\uFEFFé [x](#missing)\n' })
+    const positions = (text: string) => renderCarve(text, { lint: true }, join(root, 'page.crv'), root).warnings.map(warning => /\(line \d+, column \d+/.exec(warning)?.[0])
+    expect(positions('\uFEFFé [x](#missing)\n')).toEqual(['(line 1, column 3'])
+    expect(positions('{{ part.crv }}\n')).toEqual(['(line 1, column 3'])
+  })
+
   const source = '# A\n\n# A\n\nGo to [x](#nowhere). Fixes #12.\n'
 
   test('is off by default', () => {
