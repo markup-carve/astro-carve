@@ -211,6 +211,20 @@ describe('upgradeHints', () => {
     expect(headings('= A :constructor: :x:', { render: { symbols: { x: 'X' } } })[0]!.text).toBe('A :constructor: X')
   })
 
+  test('heading metadata shows references as the page does', () => {
+    const texts = (source: string, options = {}) => renderCarve(source, options).headings.map(heading => heading.text)
+    expect(texts('= See </#b> now\n\n{#b}\n== B *x* :a: </#c>\n\n{#c}\n== C')).toEqual(['See B x   now', 'B x :a: C', 'C'])
+    expect(texts('= See </#f>\n\n{#f}\n![i](x.png)\n^ Figure #: Cap')).toEqual(['See Figure 1'])
+    expect(texts('= See </#none> [x][no] [y][]')).toEqual(['See </#none> [x][no] [y][]'])
+    expect(texts('= See </#b>\n\n{#b}\n== B :wiki[P]', { wikilinks: true })).toEqual(['See B ', 'B P'])
+  })
+
+  test('references cannot multiply a long heading in the metadata', () => {
+    const { headings } = renderCarve(`{#b}\n= ${'w '.repeat(5000)}\n\n= ${'</#b> '.repeat(500)}\n`)
+    expect(headings[1]!.text.length).toBeLessThan(1_010_000)
+    expect(headings[1]!.text).toMatch(/ b b b/)
+  })
+
   test('refuses an oversized include with a byte-order mark instead of cutting it', () => {
     const cap = 8388608
     const root = site({ 'big.crv': '\uFEFF%%%\n' + 'x'.repeat(cap - 15) + '\n%%%\n\nABC \u{1F600} lost\n' })

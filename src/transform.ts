@@ -230,8 +230,63 @@ function upgradeHints(source: string, wikilinks: boolean): string[] {
     `Carve 0.1 source: ${record.message} [${record.entry}]${record.line > 0 ? ` (line ${record.line})` : ''}`))]
 }
 
-/** Text used by Astro's heading metadata. The engine supplies the resolved id. */
-function headingText(nodes: readonly unknown[], options: RenderOptions): string {
+/** The text a page shows for a cross-reference to an id; `key` is the id as typed. */
+type ReferenceText = (id: string, key: string) => string
+
+/** The engine's own budget (C2-H-201): past it the key stands for the text, so references cannot multiply a long heading. */
+const REFERENCE_CHARACTERS = 1_000_000
+
+/** C2-H-096: a heading gives its text without symbols and further references, a numbered caption its label. */
+function referenceTexts(document: DocumentNode, options: RenderOptions): ReferenceText {
+  let texts: Map<string, string> | undefined
+  const collect = (): Map<string, string> => {
+    const headings = new Map<string, string>()
+    const captions = new Map<string, string>()
+    const visit = (nodes: readonly unknown[]): void => {
+      for (const value of nodes) {
+        if (!value || typeof value !== 'object') continue
+        const node = value as Record<string, unknown>
+        const id = (node.attrs as { id?: string } | undefined)?.id ?? node.generatedId
+        const children = Array.isArray(node.children) ? node.children : []
+        if (typeof id === 'string') {
+          if (node.type === 'heading' && !headings.has(id)) headings.set(id, headingText(children, options))
+          const label = captionLabel(node.caption, options)
+          if (label !== undefined && !captions.has(id)) captions.set(id, label)
+        }
+        visit(children)
+      }
+    }
+    visit(document.children)
+    return new Map([...captions, ...headings])
+  }
+  let left = REFERENCE_CHARACTERS
+  return (id, key) => {
+    const text = (texts ??= collect()).get(id) ?? key
+    if (text.length > left) return key
+    left -= text.length
+    return text
+  }
+}
+
+/** The text of a caption up to its number, or undefined for a caption without one. */
+function captionLabel(caption: unknown, options: RenderOptions): string | undefined {
+  const [paragraph] = (caption as { children?: { children?: { type: string; n?: number }[] }[] } | undefined)?.children ?? []
+  const inlines = paragraph?.children ?? []
+  const at = inlines.findIndex(node => node.type === 'caption_number')
+  return at < 0 ? undefined : headingText(inlines.slice(0, at), options) + String(inlines[at]!.n ?? '')
+}
+
+/** The brackets a page shows behind the text of a reference without a definition. */
+function unresolvedLabel(node: Record<string, unknown>): string | undefined {
+  if (node.key === undefined || node.href !== undefined) return undefined
+  return node.refForm === 'full' ? `[${String(node.key)}]` : node.refForm === 'collapsed' ? '[]' : undefined
+}
+
+/**
+ * Text used by Astro's heading metadata. The engine supplies the resolved id.
+ * Without `references`, the text is the one a cross-reference to the heading shows.
+ */
+function headingText(nodes: readonly unknown[], options: RenderOptions, references?: ReferenceText): string {
   const symbols = options.symbols ?? {}
   let out = ''
   for (const value of nodes) {
@@ -241,16 +296,25 @@ function headingText(nodes: readonly unknown[], options: RenderOptions): string 
     else if (node.type === 'soft_break' || node.type === 'hard_break') out += ' '
     else if (node.type === 'smart_punctuation') out += String((options.smartTypography === false ? node.source : node.glyph) ?? node.source ?? '')
     else if (node.type === 'image') out += String(node.alt ?? '')
+    else if (node.type === 'xref') {
+      if (references) out += typeof node.href === 'string' ? references(node.href.slice(1), String(node.key)) : `</#${String(node.key)}>`
+    }
     else if (node.type === 'autolink') out += String(node.text ?? node.href ?? '')
     else if (node.type === 'mention') out += `@${String(node.target ?? '')}`
     else if (node.type === 'tag') out += `#${String(node.name ?? '')}`
+    else if (node.type === 'symbol' && !references) continue
     else if (node.type === 'symbol') out += Object.hasOwn(symbols, String(node.name)) ? symbols[String(node.name)] : `:${String(node.name)}:`
     else if (node.type === 'abbreviation') out += String(node.key ?? '')
     else if (node.type === 'non_breaking_space') out += '\u00a0'
     else if (Array.isArray(node.children) && node.type !== 'inline_footnote') {
       // An extension such as a wiki link can hold its text only as the fallback.
-      const content = node.type === 'inline_extension' && node.children.length === 0 && Array.isArray(node.fallback) ? node.fallback : node.children
-      const text = headingText(content, options)
+      const content = references && node.type === 'inline_extension' && node.children.length === 0 && Array.isArray(node.fallback) ? node.fallback : node.children
+      const text = headingText(content, options, references)
+      const label = references && node.type === 'link' ? unresolvedLabel(node) : undefined
+      if (label !== undefined) {
+        out += `[${text}]${label}`
+        continue
+      }
       const link = node.source as { form?: string; body?: string } | undefined
       // Without a label, a wiki link shows its page and not the fragment.
       const unlabeled = node.name === 'carve.wiki' && link?.form === 'inline' && !link.body?.includes('|')
@@ -265,6 +329,7 @@ function headingsOf(document: DocumentNode, options: RenderOptions): CarveTransf
   // A profile that does not allow headings writes every one as text.
   if (options.profile && !render('= A', { profile: options.profile }).includes('<h1')) return []
   const headings: CarveTransformResult['headings'] = []
+  const references = referenceTexts(document, options)
   const visit = (nodes: readonly unknown[]): void => {
     for (const value of nodes) {
       if (!value || typeof value !== 'object') continue
@@ -274,7 +339,7 @@ function headingsOf(document: DocumentNode, options: RenderOptions): CarveTransf
         headings.push({
           depth: Number(node.level) + (options.headingShift ?? 0),
           slug: id && (options.idPrefix ?? '') + id,
-          text: headingText(Array.isArray(node.children) ? node.children : [], options),
+          text: headingText(Array.isArray(node.children) ? node.children : [], options, references),
         })
       }
       if (Array.isArray(node.children)) visit(node.children)

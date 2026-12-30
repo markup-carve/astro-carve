@@ -4,6 +4,9 @@
   "type": "module",
   "description": "Astro integration for the Carve markup language - use .crv files as pages and imports, rendered to HTML via carve-js",
   "license": "MIT",
+  "engines": {
+    "node": ">=20.19.0"
+  },
   "author": "Mark Scherer",
   "repository": {
     "type": "git",
@@ -42,7 +45,7 @@
     "@markup-carve/carve": "0.2.3",
     "@markup-carve/carve-grammars": "0.2.9",
     "js-yaml": "^4.3.2",
-    "parse5": "^8.0.1",
+    "parse5": "^8.1.1",
     "shiki": "^3.0.0 || ^4.0.0",
     "tinyglobby": "^0.2.17"
   },
