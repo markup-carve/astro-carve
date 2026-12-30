@@ -6,6 +6,27 @@ Rendering is done by the Carve engine (`@markup-carve/carve`), so an engine
 change can alter output with no plugin diff. Engine bumps therefore get an
 entry of their own.
 
+## 0.2.5 - 2026-12-30
+
+Astro pages and collections update correctly while you edit, and heading lists and wiki links now match the rendered page.
+
+### Fixes
+
+- Collection entries follow edits, file moves and deletions in order. On Astro 5, unchanged entries keep their images (#83).
+- Wiki links match page names in every script, so `:wiki[大阪]` no longer links to another page without a warning (#84).
+- Heading lists have the ids and texts of the page: they follow `idPrefix`, `headingShift` and `profile`, and include wiki links, snippets and cross-references (#84, #88, #89).
+- `./doc.crv?raw` and `./doc.crv?url` return the source and the file URL, and an image written as `logo.svg?raw` shows again (#85).
+- `frontmatterData` keeps `.inf`, `.nan` and `!!binary` values, and a code block in a language such as `constructor` no longer stops the build (#85).
+- Lint checks links against your `headingIds` and reports each finding once, at the right column in files with a byte-order mark. YAML errors name the file (#84, #88).
+- Builds no longer print a source map warning for each file of this package (#91).
+- `parse5` 8.1.1 fixes a denial-of-service issue. The package now states that it needs Node.js 20.19 or newer (#89).
+
+### Improvements
+
+- Pages with many lint warnings, highlighted lines or collection entries build faster (#83, #85, #88).
+
+**Full Changelog**: https://github.com/markup-carve/astro-carve/compare/0.2.4...0.2.5
+
 ## 0.2.4 - 2026-12-27
 
 Highlighted code blocks in Astro now follow the same attribute rules as the rest of the page.
