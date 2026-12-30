@@ -15,7 +15,7 @@ import { upgrade } from '@markup-carve/carve/upgrade'
 import { readFileSync } from 'node:fs'
 import { isAbsolute, dirname, relative, resolve as resolvePath } from 'node:path'
 import { load as loadYaml } from 'js-yaml'
-import { localImages, imageImportPath } from './assets.js'
+import { htmlText, localImages, imageImportPath } from './assets.js'
 import { documentFrontmatter } from './frontmatter.js'
 import { WikiIndex, wikilinksBundle, type CarveWikilinksOptions } from './wikilinks.js'
 import type { CarveHighlightOptions } from './highlight.js'
@@ -230,14 +230,63 @@ function upgradeHints(source: string, wikilinks: boolean): string[] {
     `Carve 0.1 source: ${record.message} [${record.entry}]${record.line > 0 ? ` (line ${record.line})` : ''}`))]
 }
 
+type TreeNode = Record<string, unknown>
+type ReferenceText = (node: TreeNode) => string
+
+/** Whether a node shows a footnote marker, which is no part of a heading's text. */
+function isNote(node: TreeNode): boolean {
+  return node.type === 'inline_footnote' || (node.type === 'footnote_ref' && node.number !== undefined)
+}
+
+/** Whether the page text of a node depends on the rest of the document: a cross-reference, or a reference without a target. */
+function isReference(node: TreeNode): boolean {
+  if (node.type === 'xref' || (node.type === 'footnote_ref' && !isNote(node))) return true
+  return (node.type === 'link' || node.type === 'image') && node.key !== undefined && (node.type === 'link' ? node.href : node.src) === undefined
+}
+
+/** The engine's budget for derived text (C2-H-201): past it the id stands for the text of a cross-reference. */
+const REFERENCE_CHARACTERS = 1_000_000
+
+/** The text the engine writes for the references of headings, from one more render of the parsed document. */
+function referenceTexts(document: DocumentNode, nodes: readonly TreeNode[], options: RenderOptions): ReferenceText {
+  const plain = (key: string, value: unknown): unknown => {
+    // Nodes of a rendered view name their origin, which a tree may not hold.
+    if (key === 'origin' || key === 'pos') return undefined
+    // Out of its included file, a note would lose its definition.
+    return key === 'children' && Array.isArray(value) ? value.filter(child => !isNote(child as TreeNode)) : value
+  }
+  const spelled = new Map(nodes.map(node => [node, JSON.stringify(node, plain)]))
+  const distinct = [...new Set(spelled.values())]
+  const nonce = `astrocarveref${Math.random().toString(36).slice(2)}n`
+  const mark = { type: 'text', value: `${nonce}z` }
+  const paragraph = { type: 'paragraph', children: [mark, ...distinct.flatMap(node => [JSON.parse(node) as TreeNode, mark])] } as unknown as DocumentNode['children'][number]
+  // Ahead of the body, which could use up the budget. Frontmatter has to stay first.
+  const at = document.children[0]?.type === 'frontmatter' ? 1 : 0
+  const tree: DocumentNode = { ...document, children: [...document.children.slice(0, at), paragraph, ...document.children.slice(at)] }
+  const { html } = renderWithDiagnostics(tree, { ...options, codeBlockRenderer: undefined, strictLosses: false })
+  const parts = html.split(mark.value)
+  const texts = new Map(distinct.map((node, i) => [node, htmlText(parts[i + 1] ?? '')]))
+  let left = REFERENCE_CHARACTERS
+  return node => {
+    const source = spelled.get(node) ?? ''
+    const text = texts.get(source) ?? ''
+    // A label costs only what references in it add to its own source.
+    const cost = node.type === 'xref' ? text.length : Math.max(0, text.length - source.length)
+    if (cost > left) return String(node.key)
+    left -= cost
+    return text
+  }
+}
+
 /** Text used by Astro's heading metadata. The engine supplies the resolved id. */
-function headingText(nodes: readonly unknown[], options: RenderOptions): string {
+function headingText(nodes: readonly unknown[], options: RenderOptions, reference: ReferenceText): string {
   const symbols = options.symbols ?? {}
   let out = ''
   for (const value of nodes) {
     if (!value || typeof value !== 'object') continue
     const node = value as Record<string, unknown>
-    if (node.type === 'text' || node.type === 'code' || node.type === 'math' || node.type === 'literal_inline') out += String(node.value ?? '')
+    if (isReference(node)) out += reference(node)
+    else if (node.type === 'text' || node.type === 'code' || node.type === 'math' || node.type === 'literal_inline') out += String(node.value ?? '')
     else if (node.type === 'soft_break' || node.type === 'hard_break') out += ' '
     else if (node.type === 'smart_punctuation') out += String((options.smartTypography === false ? node.source : node.glyph) ?? node.source ?? '')
     else if (node.type === 'image') out += String(node.alt ?? '')
@@ -247,10 +296,10 @@ function headingText(nodes: readonly unknown[], options: RenderOptions): string 
     else if (node.type === 'symbol') out += Object.hasOwn(symbols, String(node.name)) ? symbols[String(node.name)] : `:${String(node.name)}:`
     else if (node.type === 'abbreviation') out += String(node.key ?? '')
     else if (node.type === 'non_breaking_space') out += '\u00a0'
-    else if (Array.isArray(node.children) && node.type !== 'inline_footnote') {
+    else if (Array.isArray(node.children) && !isNote(node)) {
       // An extension such as a wiki link can hold its text only as the fallback.
       const content = node.type === 'inline_extension' && node.children.length === 0 && Array.isArray(node.fallback) ? node.fallback : node.children
-      const text = headingText(content, options)
+      const text = headingText(content, options, reference)
       const link = node.source as { form?: string; body?: string } | undefined
       // Without a label, a wiki link shows its page and not the fragment.
       const unlabeled = node.name === 'carve.wiki' && link?.form === 'inline' && !link.body?.includes('|')
@@ -260,28 +309,33 @@ function headingText(nodes: readonly unknown[], options: RenderOptions): string 
   return out
 }
 
-/** The headings of a tree before the heading shift, with the ids that the page gives them. */
-function headingsOf(document: DocumentNode, options: RenderOptions): CarveTransformResult['headings'] {
+/** The headings of a tree before the heading shift, with the ids that the page gives them. `parsed` is the tree a view was made from. */
+function headingsOf(document: DocumentNode, options: RenderOptions, parsed = document): CarveTransformResult['headings'] {
   // A profile that does not allow headings writes every one as text.
   if (options.profile && !render('= A', { profile: options.profile }).includes('<h1')) return []
-  const headings: CarveTransformResult['headings'] = []
+  const found: TreeNode[] = []
   const visit = (nodes: readonly unknown[]): void => {
     for (const value of nodes) {
       if (!value || typeof value !== 'object') continue
-      const node = value as Record<string, unknown>
-      if (node.type === 'heading') {
-        const id = String((node.attrs as { id?: string } | undefined)?.id ?? node.generatedId ?? '')
-        headings.push({
-          depth: Number(node.level) + (options.headingShift ?? 0),
-          slug: id && (options.idPrefix ?? '') + id,
-          text: headingText(Array.isArray(node.children) ? node.children : [], options),
-        })
-      }
+      const node = value as TreeNode
+      if (node.type === 'heading') found.push(node)
       if (Array.isArray(node.children)) visit(node.children)
     }
   }
   visit(document.children)
-  return headings
+  const text = (heading: TreeNode, reference: ReferenceText): string =>
+    headingText(Array.isArray(heading.children) ? heading.children : [], options, reference)
+  const references: TreeNode[] = []
+  const texts = found.map(heading => text(heading, node => { references.push(node); return '' }))
+  const shown = references.length > 0 ? referenceTexts(parsed, references, options) : undefined
+  return found.map((heading, i) => {
+    const id = String((heading.attrs as { id?: string } | undefined)?.id ?? heading.generatedId ?? '')
+    return {
+      depth: Number(heading.level) + (options.headingShift ?? 0),
+      slug: id && (options.idPrefix ?? '') + id,
+      text: shown ? text(heading, shown) : texts[i]!,
+    }
+  })
 }
 
 /**
@@ -323,8 +377,8 @@ export function renderCarve(
   // Only snippets make the rendered view differ from the parsed tree, and each use or include starts with these
   // braces. The view already has the shifted levels.
   const headings = source.includes('{{')
-    ? headingsOf(renderView(parsed.tree, { ...renderOpts, extensions, renderers }), { ...renderOpts, headingShift: 0 })
-    : headingsOf(parsed.tree, renderOpts)
+    ? headingsOf(renderView(parsed.tree, { ...renderOpts, extensions, renderers }), { ...renderOpts, extensions, renderers, headingShift: 0 }, parsed.tree)
+    : headingsOf(parsed.tree, { ...renderOpts, extensions, renderers })
   const lintOptions = options.lint === true ? {} : options.lint || undefined
   const lintDiagnostics = lintOptions
     ? lint(source, { extensions, headingIds: renderOpts.headingIds, includes, platforms: lintOptions.platforms,

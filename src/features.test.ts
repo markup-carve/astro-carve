@@ -211,6 +211,37 @@ describe('upgradeHints', () => {
     expect(headings('= A :constructor: :x:', { render: { symbols: { x: 'X' } } })[0]!.text).toBe('A :constructor: X')
   })
 
+  test('heading metadata shows references as the page does', () => {
+    const texts = (source: string, options = {}) => renderCarve(source, options).headings.map(heading => heading.text)
+    expect(texts('= See </#b> now\n\n{#b}\n== B *x* :a: </#c>\n\n{#c}\n== C')).toEqual(['See B x   now', 'B x :a: C', 'C'])
+    expect(texts('= See </#f>\n\n{#f}\n![i](x.png)\n^ Figure #: Cap')).toEqual(['See Figure 1'])
+    expect(texts('= See </#none> [x][no] [y][]')).toEqual(['See </#none> [x][no] [y][]'])
+    expect(texts('= See </#b>\n\n{#b}\n== B :wiki[P]', { wikilinks: true })).toEqual(['See B ', 'B P'])
+    expect(texts('= See </#f> [z </#f>](/u) [^1] [^no]\n\n{#f}\n![i](x.png)\n^ :fig:#: Cap\n\n[^1]: n', { render: { symbols: { fig: 'Figure' } } })).toEqual(['See Figure 1 z Figure 1  [^no]'])
+    expect(texts('= See </#a> </#b>\n\n::: figure\n{#a}\n![i](x.png)\n^ L\n\n{#b}\n![j](y.png)\n^ R\n:::\n^ Figure #: Both')).toEqual(['See Figure 1a Figure 1b'])
+    expect(texts('{$s}: snip </#b>\n\n= See {{ $s }}\n\n{#b}\n== B')).toEqual(['See snip B', 'B'])
+    expect(texts('= See [x][no]{.x} ![i][no]')).toEqual(['See [x][no]{.x} ![i][no]'])
+    expect(texts('= See [x[^1] ^[y]][no]\n\n[^1]: n')).toEqual(['See [x ][no]'])
+    expect(texts('---\ntitle: T\n---\n\n= See </#b>\n\n{#b}\n== B')).toEqual(['See B', 'B'])
+    expect(texts('= See </#none>', { render: { strictLosses: true } })).toEqual(['See </#none>'])
+  })
+
+  test('heading metadata drops the notes of an included file', () => {
+    const root = site({ 'o.crv': '= C[^1] [w[^1]][no] </#b>\n\n[^1]: one\n\n{#b}\n== B' })
+    expect(renderCarve('{{ o.crv }}', {}, join(root, 'm.crv'), root).headings.map(heading => heading.text)).toEqual(['C [w][no] B', 'B'])
+  })
+
+  test('references have a budget of their own in the metadata', () => {
+    const target = `{#b}\n= ${'w '.repeat(5000)}\n\n`
+    const body = renderCarve(`${target}= S </#b>\n\n${'</#b> '.repeat(150)}\n`)
+    expect(body.headings[1]!.text.length).toBeGreaterThan(9_000)
+    const many = renderCarve(`${target}= ${'</#b> '.repeat(500)}\n`).headings[1]!.text
+    expect(many.length).toBeGreaterThan(900_000)
+    expect(many.length).toBeLessThan(1_010_000)
+    const labels = renderCarve(`${target}= ${'[</#b>][no] '.repeat(500)}\n`).headings[1]!.text
+    expect(labels.length).toBeLessThan(1_100_000)
+  })
+
   test('refuses an oversized include with a byte-order mark instead of cutting it', () => {
     const cap = 8388608
     const root = site({ 'big.crv': '\uFEFF%%%\n' + 'x'.repeat(cap - 15) + '\n%%%\n\nABC \u{1F600} lost\n' })

@@ -10,7 +10,7 @@ with [carve-js](https://github.com/markup-carve/carve-js)
 
 ## Installation notes
 
-`astro` is a peer dependency. Install `@markup-carve/astro-carve@^0.2` from npm alongside Astro. The integration installs the Carve 0.2 engine and grammar packages from npm. Node 20 or newer is required.
+`astro` is a peer dependency. Install `@markup-carve/astro-carve@^0.2` from npm alongside Astro. The integration installs the Carve 0.2 engine and grammar packages from npm. Node.js 20.19 or newer is required.
 
 ## Usage
 

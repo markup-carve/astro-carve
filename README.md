@@ -12,7 +12,7 @@ Astro integration for Carve 0.2 `.crv` pages and imports. Documents render durin
 npm install @markup-carve/astro-carve@^0.2
 ```
 
-This needs Node.js 20 or newer.
+This needs Node.js 20.19 or newer.
 
 ## Usage
 
