@@ -221,13 +221,18 @@ describe('upgradeHints', () => {
     expect(texts('= See </#a> </#b>\n\n::: figure\n{#a}\n![i](x.png)\n^ L\n\n{#b}\n![j](y.png)\n^ R\n:::\n^ Figure #: Both')).toEqual(['See Figure 1a Figure 1b'])
     expect(texts('{$s}: snip </#b>\n\n= See {{ $s }}\n\n{#b}\n== B')).toEqual(['See snip B', 'B'])
     expect(texts('= See [x][no]{.x} ![i][no]')).toEqual(['See [x][no]{.x} ![i][no]'])
+    expect(texts('= See [x[^1] ^[y]][no]\n\n[^1]: n')).toEqual(['See [x ][no]'])
+    expect(texts('---\ntitle: T\n---\n\n= See </#b>\n\n{#b}\n== B')).toEqual(['See B', 'B'])
     expect(texts('= See </#none>', { render: { strictLosses: true } })).toEqual(['See </#none>'])
   })
 
-  test('references cannot multiply a long heading in the metadata', () => {
-    const { headings } = renderCarve(`{#b}\n= ${'w '.repeat(5000)}\n\n= ${'</#b> '.repeat(500)}\n`)
-    expect(headings[1]!.text.length).toBeLessThan(1_010_000)
-    expect(headings[1]!.text).toMatch(/ b b b/)
+  test('references have a budget of their own in the metadata', () => {
+    const target = `{#b}\n= ${'w '.repeat(5000)}\n\n`
+    const body = renderCarve(`${target}= S </#b>\n\n${'</#b> '.repeat(150)}\n`)
+    expect(body.headings[1]!.text.length).toBeGreaterThan(9_000)
+    const many = renderCarve(`${target}= ${'</#b> '.repeat(500)}\n`).headings[1]!.text
+    expect(many.length).toBeGreaterThan(900_000)
+    expect(many.length).toBeLessThan(1_010_000)
   })
 
   test('refuses an oversized include with a byte-order mark instead of cutting it', () => {

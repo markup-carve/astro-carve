@@ -239,17 +239,31 @@ function isReference(node: TreeNode): boolean {
   return (node.type === 'link' || node.type === 'image') && node.key !== undefined && (node.type === 'link' ? node.href : node.src) === undefined
 }
 
-/** The text the engine writes for each node, in one render that adds them behind the parsed document. */
-function referenceTexts(document: DocumentNode, nodes: readonly TreeNode[], options: RenderOptions): Map<TreeNode, string> {
-  const nonce = `astrocarveref${Math.random().toString(36).slice(2)}n`
-  const children = [...nodes.flatMap((node, i) => [{ type: 'text', value: `${nonce}${i}z` }, node]), { type: 'text', value: `${nonce}${nodes.length}z` }]
+/** The engine's budget for derived text (C2-H-201): past it the id stands for the text of a cross-reference. */
+const REFERENCE_CHARACTERS = 1_000_000
+
+/** The text the engine writes for the references of headings, from one more render of the parsed document. */
+function referenceTexts(document: DocumentNode, nodes: readonly TreeNode[], options: RenderOptions): ReferenceText {
   // Nodes of a rendered view name their origin, which a tree may not hold.
-  const paragraph = JSON.parse(JSON.stringify({ type: 'paragraph', children }, (key, value: unknown) => key === 'origin' || key === 'pos' ? undefined : value)) as DocumentNode['children'][number]
-  const tree: DocumentNode = { ...document, children: [...document.children, paragraph] }
+  const spelled = new Map(nodes.map(node => [node, JSON.stringify(node, (key, value: unknown) => key === 'origin' || key === 'pos' ? undefined : value)]))
+  const distinct = [...new Set(spelled.values())]
+  const nonce = `astrocarveref${Math.random().toString(36).slice(2)}n`
+  const mark = { type: 'text', value: `${nonce}z` }
+  const paragraph = { type: 'paragraph', children: [mark, ...distinct.flatMap(node => [JSON.parse(node) as TreeNode, mark])] } as unknown as DocumentNode['children'][number]
+  // Ahead of the body, which could use up the budget. Frontmatter has to stay first.
+  const at = document.children[0]?.type === 'frontmatter' ? 1 : 0
+  const tree: DocumentNode = { ...document, children: [...document.children.slice(0, at), paragraph, ...document.children.slice(at)] }
   const { html } = renderWithDiagnostics(tree, { ...options, codeBlockRenderer: undefined, strictLosses: false })
-  const parts = html.split(new RegExp(`${nonce}\\d+z`))
-  // A resolved note shows a marker that is no part of the heading's text.
-  return new Map(nodes.map((node, i) => [node, node.type === 'footnote_ref' && parts[i + 1]?.includes('<') ? '' : htmlText(parts[i + 1] ?? '')]))
+  const parts = html.split(mark.value)
+  const texts = new Map(distinct.map((node, i) => [node, htmlText(parts[i + 1] ?? '')]))
+  let left = REFERENCE_CHARACTERS
+  return node => {
+    const text = texts.get(spelled.get(node) ?? '') ?? ''
+    if (node.type !== 'xref') return text
+    if (text.length > left) return String(node.key)
+    left -= text.length
+    return text
+  }
 }
 
 /** Text used by Astro's heading metadata. The engine supplies the resolved id. */
@@ -307,7 +321,7 @@ function headingsOf(document: DocumentNode, options: RenderOptions, parsed = doc
     return {
       depth: Number(heading.level) + (options.headingShift ?? 0),
       slug: id && (options.idPrefix ?? '') + id,
-      text: shown ? text(heading, node => shown.get(node) ?? '') : texts[i]!,
+      text: shown ? text(heading, shown) : texts[i]!,
     }
   })
 }
