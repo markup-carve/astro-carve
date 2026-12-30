@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -80,5 +80,18 @@ describe('resolving a subpath from a consumer position', () => {
   it('still resolves the entry point the map already named', () => {
     // Requires `dist/`, which `prepare` builds on install.
     expect(codeOf('@markup-carve/astro-carve')).toBe('RESOLVED')
+  })
+})
+
+describe('source maps', () => {
+  it('carry their sources, which the package does not ship', () => {
+    // Without them, Vite warns once per file in every build that uses the package.
+    const dist = join(root, 'dist')
+    const maps = readdirSync(dist).filter(file => file.endsWith('.js.map'))
+    expect(maps).not.toEqual([])
+    for (const file of maps) {
+      const { sources, sourcesContent } = JSON.parse(readFileSync(join(dist, file), 'utf8')) as { sources: string[]; sourcesContent?: string[] }
+      expect(sourcesContent, file).toHaveLength(sources.length)
+    }
   })
 })
