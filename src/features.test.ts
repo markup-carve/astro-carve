@@ -217,6 +217,11 @@ describe('upgradeHints', () => {
     expect(texts('= See </#f>\n\n{#f}\n![i](x.png)\n^ Figure #: Cap')).toEqual(['See Figure 1'])
     expect(texts('= See </#none> [x][no] [y][]')).toEqual(['See </#none> [x][no] [y][]'])
     expect(texts('= See </#b>\n\n{#b}\n== B :wiki[P]', { wikilinks: true })).toEqual(['See B ', 'B P'])
+    expect(texts('= See </#f> [z </#f>](/u) [^1] [^no]\n\n{#f}\n![i](x.png)\n^ :fig:#: Cap\n\n[^1]: n', { render: { symbols: { fig: 'Figure' } } })).toEqual(['See Figure 1 z Figure 1  [^no]'])
+    expect(texts('= See </#a> </#b>\n\n::: figure\n{#a}\n![i](x.png)\n^ L\n\n{#b}\n![j](y.png)\n^ R\n:::\n^ Figure #: Both')).toEqual(['See Figure 1a Figure 1b'])
+    expect(texts('{$s}: snip </#b>\n\n= See {{ $s }}\n\n{#b}\n== B')).toEqual(['See snip B', 'B'])
+    expect(texts('= See [x][no]{.x} ![i][no]')).toEqual(['See [x][no]{.x} ![i][no]'])
+    expect(texts('= See </#none>', { render: { strictLosses: true } })).toEqual(['See </#none>'])
   })
 
   test('references cannot multiply a long heading in the metadata', () => {
