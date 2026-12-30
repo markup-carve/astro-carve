@@ -226,6 +226,11 @@ describe('upgradeHints', () => {
     expect(texts('= See </#none>', { render: { strictLosses: true } })).toEqual(['See </#none>'])
   })
 
+  test('heading metadata drops the notes of an included file', () => {
+    const root = site({ 'o.crv': '= C[^1] [w[^1]][no] </#b>\n\n[^1]: one\n\n{#b}\n== B' })
+    expect(renderCarve('{{ o.crv }}', {}, join(root, 'm.crv'), root).headings.map(heading => heading.text)).toEqual(['C [w][no] B', 'B'])
+  })
+
   test('references have a budget of their own in the metadata', () => {
     const target = `{#b}\n= ${'w '.repeat(5000)}\n\n`
     const body = renderCarve(`${target}= S </#b>\n\n${'</#b> '.repeat(150)}\n`)
@@ -233,6 +238,8 @@ describe('upgradeHints', () => {
     const many = renderCarve(`${target}= ${'</#b> '.repeat(500)}\n`).headings[1]!.text
     expect(many.length).toBeGreaterThan(900_000)
     expect(many.length).toBeLessThan(1_010_000)
+    const labels = renderCarve(`${target}= ${'[</#b>][no] '.repeat(500)}\n`).headings[1]!.text
+    expect(labels.length).toBeLessThan(1_100_000)
   })
 
   test('refuses an oversized include with a byte-order mark instead of cutting it', () => {

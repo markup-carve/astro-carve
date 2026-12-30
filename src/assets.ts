@@ -24,7 +24,7 @@ export function localImages(html: string): LocalImage[] {
   return images.sort((a, b) => a.start - b.start)
 }
 
-/** The text of an HTML fragment, with the alternative text of its images and without footnote markers. */
+/** The text of an HTML fragment, with the alternative text of its images. */
 export function htmlText(html: string): string {
   let out = ''
   const stack: DefaultTreeAdapterMap['node'][] = [...parseFragment(html).childNodes].reverse()
@@ -32,9 +32,7 @@ export function htmlText(html: string): string {
     const node = stack.pop()!
     if (node.nodeName === '#text') out += (node as DefaultTreeAdapterMap['textNode']).value
     else if (node.nodeName === 'img') out += (node as Element).attrs.find(attr => attr.name === 'alt')?.value ?? ''
-    else if ('childNodes' in node && !('attrs' in node && node.attrs.some(attr => attr.name === 'role' && attr.value === 'doc-noteref'))) {
-      stack.push(...[...node.childNodes].reverse())
-    }
+    else if ('childNodes' in node) stack.push(...[...node.childNodes].reverse())
   }
   return out
 }
