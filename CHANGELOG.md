@@ -20,11 +20,11 @@ Astro now renders with Carve 0.2.4, and collections follow your edits.
 - `carveLoader({ highlight: true })` no longer stops `astro build` on Astro 5 (#92).
 - Collection entries follow edits, moves and deletions, and keep their images on Astro 5 (#83).
 - Wiki links match page names in every script, such as `:wiki[大阪]` (#84).
-- Heading lists have the ids and texts of the page, including wiki links, snippets and cross-references (#84, #88, #89).
+- Heading lists match the page, including wiki links, snippets and cross-references (#84, #88, #89).
 - `./doc.crv?raw` and `./doc.crv?url` return the source and the file URL, and `logo.svg?raw` images show again (#85).
 - `frontmatterData` keeps `.inf`, `.nan` and `!!binary` values, and a `constructor` code block no longer stops the build (#85).
 - Lint checks links against your `headingIds` and reports each finding once. YAML errors name the file (#84, #88, #92).
-- Builds no longer print source map warnings for this package (#91).
+- Builds no longer print source map warnings (#91).
 - `parse5` 8.1.1 and `js-yaml` 4.3.3 fix denial-of-service issues. Node.js 20.19 or newer is required (#89, #90).
 
 ### Improvements
