@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, symlinkSync } from 'node:fs'
+import { cpSync, mkdtempSync, mkdirSync, writeFileSync, readFileSync, readdirSync, rmSync, symlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -46,3 +46,51 @@ it('builds direct Carve routes with layouts and schema-validated collection rout
     expect(collection).toContain('alt="Encoded collection image"')
   } finally { rmSync(root, { recursive:true, force:true }) }
 }, 150000)
+
+/** A project that lists the package as a dependency and has it in `node_modules`, so Astro loads it as an install. */
+function installedProject(run: (site: { root: string; put(path: string, value: string): void; build(): string }) => void): void {
+  const root = mkdtempSync(join(tmpdir(), 'astro-carve-installed-'))
+  const packageRoot = fileURLToPath(new URL('..', import.meta.url))
+  const modules = join(packageRoot, 'node_modules')
+  const put = (path: string, value: string) => { mkdirSync(dirname(join(root, path)), { recursive: true }); writeFileSync(join(root, path), value) }
+  const link = (name: string) => symlinkSync(join(modules, name), join(root, 'node_modules', name))
+  try {
+    mkdirSync(join(root, 'node_modules/@markup-carve'), { recursive: true })
+    for (const name of readdirSync(modules)) if (name !== '@markup-carve' && !name.startsWith('.')) link(name)
+    for (const name of readdirSync(join(modules, '@markup-carve'))) link(`@markup-carve/${name}`)
+    for (const path of ['dist', 'package.json']) cpSync(join(packageRoot, path), join(root, 'node_modules/@markup-carve/astro-carve', path), { recursive: true })
+    put('package.json', '{"type":"module","dependencies":{"astro":"*","@markup-carve/astro-carve":"*"}}')
+    const astro = join(modules, 'astro')
+    const bin = JSON.parse(readFileSync(join(astro, 'package.json'), 'utf8')).bin.astro
+    run({ root, put, build: () => execFileSync(process.execPath, [join(astro, bin), 'build', '--root', root], { cwd: root, encoding: 'utf8', timeout: 120000, stdio: 'pipe' }) })
+  } finally { rmSync(root, { recursive: true, force: true }) }
+}
+
+it('highlights pages and collection entries in a build', () => {
+  installedProject(({ root, put, build }) => {
+    put('astro.config.ts', 'import carve from "@markup-carve/astro-carve"; export default { integrations: [carve({ pageExtensions: true, highlight: true })] };')
+    put('src/pages/direct.crv', '```js\nconst page = 1\n```\n')
+    put('src/content/report.crv', '```js\nconst entry = 1\n```\n\n```carve\n= Heading\n```\n')
+    put('src/content.config.ts', 'import { defineCollection } from "astro:content"; import { carveLoader } from "@markup-carve/astro-carve"; export const collections = { reports: defineCollection({ loader: carveLoader({ base: "src/content", highlight: true }) }) };')
+    put('src/pages/report.astro', '---\nimport { getEntry, render } from "astro:content";\nconst { Content } = await render(await getEntry("reports", "report"));\n---\n<Content />')
+    build()
+    expect(readFileSync(join(root, 'dist/direct/index.html'), 'utf8')).toContain('<pre class="shiki github-dark"')
+    const entry = readFileSync(join(root, 'dist/report/index.html'), 'utf8')
+    expect(entry.match(/<pre class="shiki github-dark"/g)).toHaveLength(2)
+  })
+}, 150000)
+
+it('names the page or import with broken YAML when a build stops', () => {
+  installedProject(({ put, build }) => {
+    const output = (): string => {
+      try { return `built: ${build()}` } catch (error) { const { stdout, stderr } = error as { stdout: string; stderr: string }; return stdout + stderr }
+    }
+    put('astro.config.mjs', 'import carve from "@markup-carve/astro-carve"; export default { integrations: [carve({ pageExtensions: true })] };')
+    put('src/pages/index.astro', '---\nimport html from "../broken-import.crv";\n---\n<div set:html={html} />')
+    put('src/broken-import.crv', '---\ntitle: [open\n---\n\nText\n')
+    expect(output()).toMatch(/broken-import\.crv: YAMLException/)
+    put('src/broken-import.crv', 'Text\n')
+    put('src/pages/broken-page.crv', '---\ntitle: [open\n---\n\nText\n')
+    expect(output()).toMatch(/broken-page\.crv: YAMLException/)
+  })
+}, 300000)

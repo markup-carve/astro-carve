@@ -52,11 +52,25 @@ interface GrammarsShiki {
   extendTheme(theme: ThemeRegistration, extras: unknown[]): ThemeRegistration
 }
 
+let modules: Promise<[typeof import('shiki'), GrammarsShiki]> | undefined
+
+/**
+ * Imports Shiki only for a site that highlights. `carveLoader` starts this while Astro evaluates the
+ * content config: Astro 5 closes the module runner before it calls `load`, and an import then fails.
+ */
+export function loadHighlightModules(): Promise<[typeof import('shiki'), GrammarsShiki]> {
+  if (!modules) {
+    // Untyped entry in carve-grammars; the cast keeps the contract in one place.
+    modules = Promise.all([import('shiki'), import('@markup-carve/carve-grammars/shiki' as string) as Promise<GrammarsShiki>])
+    // Whoever highlights awaits the promise and gets the error; an early start must not crash the process.
+    modules.catch(() => {})
+  }
+  return modules
+}
+
 /** Build the highlighter once per plugin or loader; Shiki loads grammars on demand. */
 export async function createCarveHighlighter(options: CarveHighlightOptions = {}): Promise<CarveHighlighter> {
-  const shiki = await import('shiki')
-  // Untyped entry in carve-grammars; the cast keeps the contract in one place.
-  const grammars = await import('@markup-carve/carve-grammars/shiki' as string) as GrammarsShiki
+  const [shiki, grammars] = await loadHighlightModules()
   const resolveTheme = async (theme: BundledTheme | ThemeRegistration): Promise<ThemeRegistration> => {
     const base = typeof theme === 'string' ? (await shiki.bundledThemes[theme]()).default as ThemeRegistration : theme
     return grammars.extendTheme(base, base.type === 'light' ? grammars.carveLightExtras : grammars.carveDarkExtras)
