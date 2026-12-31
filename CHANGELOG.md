@@ -21,15 +21,15 @@ Astro now renders with Carve 0.2.4, collections follow your edits, and heading l
 - Wiki links match page names in every script, such as `:wiki[大阪]` (#84).
 - Heading lists have the ids and texts of the page, including wiki links, snippets and cross-references (#84, #88, #89).
 - `./doc.crv?raw` and `./doc.crv?url` return the source and the file URL, and `logo.svg?raw` images show again (#85).
-- `frontmatterData` keeps `.inf`, `.nan` and `!!binary` values, and a code block in a language such as `constructor` no longer stops the build (#85).
+- `frontmatterData` keeps `.inf`, `.nan` and `!!binary` values, and a `constructor` code block no longer stops the build (#85).
 - Lint checks links against your `headingIds` and reports each finding once. YAML errors name the file (#84, #88).
 - Builds no longer print source map warnings for this package (#91).
 - `parse5` 8.1.1 and `js-yaml` 4.3.3 fix denial-of-service issues. Node.js 20.19 or newer is required (#89, #90).
 
 ### Improvements
 
-- `tableChart` draws charts from tables, and lint reports a pasted Markdown separator row (#90).
-- Shiki uses carve-grammars 0.2.10, which colors table cell attributes correctly (#90).
+- `tableChart` turns tables into Chart.js data, and lint reports a pasted Markdown separator row (#90).
+- Shiki uses carve-grammars 0.2.10, which colors table cell attributes (#90).
 - Large pages and collections build faster (#83, #85, #88).
 
 **Full Changelog**: https://github.com/markup-carve/astro-carve/compare/0.2.4...0.2.5

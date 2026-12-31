@@ -272,13 +272,15 @@ language, or in a language Shiki does not bundle, keeps the plain
 
 The 0.2 extension interface is provisional. Named extension definitions and renderers can be passed through `render.extensions` and `render.renderers` where the engine supports them.
 
-A bundle from `@markup-carve/carve/extensions` carries both keys, so it can be spread into `render`. This one draws a chart from each table with a `chart=bar`, `chart=line` or `chart=pie` attribute; the page has to load Chart.js itself, and your project needs `@markup-carve/carve` as a dependency for the import:
+A bundle from `@markup-carve/carve/extensions` carries both keys, so it can be spread into `render`. This one draws a chart from each table with a `chart=bar`, `chart=line` or `chart=pie` attribute; your project needs `@markup-carve/carve` as a dependency for the import:
 
 ```js
 import { tableChart } from '@markup-carve/carve/extensions'
 
 carve({ render: { ...tableChart() } })
 ```
+
+The HTML holds the Chart.js configuration as JSON in `<div class="chart">`, above the table. Drawing it is up to the page: load Chart.js, add a canvas and pass it the parsed JSON.
 
 ## Integration surfaces
 
