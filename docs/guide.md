@@ -123,7 +123,8 @@ Carve 0.2 render options, including `extensions`, `renderers`, `headingIds`, `ra
 
 Include paths resolve relative to the `.crv` file. Included files are watched,
 so editing one invalidates the importing module. Set `includes: false` to leave
-all include directives literal.
+all include directives literal. One document expands at most 1,000 includes; each
+further directive stays as text and is reported as a warning.
 
 Include paths may select part of a file: `{{ shared.crv @region:intro }}`
 splices only the lines between `%% #region intro` and `%% #endregion`. A
@@ -270,6 +271,16 @@ language, or in a language Shiki does not bundle, keeps the plain
 ## Extensions
 
 The 0.2 extension interface is provisional. Named extension definitions and renderers can be passed through `render.extensions` and `render.renderers` where the engine supports them.
+
+A bundle from `@markup-carve/carve/extensions` carries both keys, so it can be spread into `render`. This one draws a chart from each table with a `chart=bar`, `chart=line` or `chart=pie` attribute; your project needs `@markup-carve/carve` as a dependency for the import:
+
+```js
+import { tableChart } from '@markup-carve/carve/extensions'
+
+carve({ render: { ...tableChart() } })
+```
+
+The HTML holds the Chart.js configuration as JSON in `<div class="chart">`, above the table. Drawing it is up to the page: load Chart.js, add a canvas and pass it the parsed JSON.
 
 ## Integration surfaces
 

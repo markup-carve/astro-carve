@@ -1,6 +1,6 @@
 {
   "name": "@markup-carve/astro-carve",
-  "version": "0.2.4",
+  "version": "0.2.5",
   "type": "module",
   "description": "Astro integration for the Carve markup language - use .crv files as pages and imports, rendered to HTML via carve-js",
   "license": "MIT",
@@ -42,9 +42,9 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@markup-carve/carve": "0.2.3",
-    "@markup-carve/carve-grammars": "0.2.9",
-    "js-yaml": "^4.3.2",
+    "@markup-carve/carve": "0.2.4",
+    "@markup-carve/carve-grammars": "0.2.10",
+    "js-yaml": "^4.3.3",
     "parse5": "^8.1.1",
     "shiki": "^3.0.0 || ^4.0.0",
     "tinyglobby": "^0.2.17"
