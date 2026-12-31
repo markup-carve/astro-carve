@@ -137,6 +137,12 @@ export function parseSimpleFrontmatter(content: string): Record<string, unknown>
   return data
 }
 
+/** `error` with the document's path in front, unless its message already has it. */
+export function errorWithFile(file: string, error: unknown): unknown {
+  const message = String(error)
+  return message.includes(file) ? error : new Error(`${file}: ${message}`, { cause: error })
+}
+
 /** Parse YAML metadata while keeping non-YAML import behavior compatible. */
 export function parseFrontmatterData(frontmatter: CarveFrontmatter): Record<string, unknown> {
   if (frontmatter.format !== 'yaml') return parseSimpleFrontmatter(frontmatter.content)

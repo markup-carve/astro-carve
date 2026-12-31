@@ -5,8 +5,8 @@ import { isAbsolute, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { glob } from 'tinyglobby'
 import { localImages, imageImportPath } from './assets.js'
-import { codeCollector, highlighterFor, type CarveHighlightOptions } from './highlight.js'
-import { renderCarve, type CarveTransformOptions } from './transform.js'
+import { codeCollector, highlighterFor, loadHighlightModules, type CarveHighlightOptions } from './highlight.js'
+import { errorWithFile, renderCarve, type CarveTransformOptions } from './transform.js'
 import { defaultEntryId, WikiIndex } from './wikilinks.js'
 
 export interface CarveLoaderOptions extends CarveTransformOptions {
@@ -17,6 +17,7 @@ export interface CarveLoaderOptions extends CarveTransformOptions {
 
 /** Load file-backed Carve entries into Astro 5+ content collections. */
 export function carveLoader(options: CarveLoaderOptions): Loader {
+  if (options.highlight) void loadHighlightModules()
   let cleanup: (() => void) | undefined
   // One sync at a time, so an older read of a file cannot finish after a newer one.
   let queue: Promise<unknown> = Promise.resolve()
@@ -98,10 +99,8 @@ export function carveLoader(options: CarveLoaderOptions): Loader {
       const files = await glob(patterns, { cwd: base, absolute: true })
       for (const file of files.map(file => resolve(file)).sort()) {
         try { await sync(file) } catch (error) {
-          const message = String(error)
           // Astro's own errors carry the file as their location, and a wrapper would drop their hint.
-          if (message.includes(file) || (error as { type?: unknown } | null)?.type === 'AstroError') throw error
-          throw new Error(`${file}: ${message}`, { cause: error })
+          throw (error as { type?: unknown } | null)?.type === 'AstroError' ? error : errorWithFile(file, error)
         }
       }
       for (const id of context.store.keys()) if (!ids.has(id)) context.store.delete(id)

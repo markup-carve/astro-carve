@@ -4,8 +4,10 @@ import {
   DEFAULT_INCLUDE,
   emitModule,
   emitPageModule,
+  errorWithFile,
   renderCarve,
   type CarveTransformOptions,
+  type CarveTransformResult,
 } from './transform.js'
 import { codeCollector, highlighterFor } from './highlight.js'
 import { WikiIndex } from './wikilinks.js'
@@ -44,8 +46,14 @@ export function carveVitePlugin(options: CarveTransformOptions = {}, pageRoot?: 
 
       const highlighter = await highlighterFor(options.highlight)
       const collector = highlighter ? codeCollector(highlighter, options.render?.codeBlockRenderer) : undefined
-      const result = renderCarve(source, options, filename, projectRoot, wikiIndex, [], collector?.codeBlockRenderer)
-      if (collector) result.html = await collector.apply(result.html)
+      let result: CarveTransformResult
+      try {
+        result = renderCarve(source, options, filename, projectRoot, wikiIndex, [], collector?.codeBlockRenderer)
+        if (collector) result.html = await collector.apply(result.html)
+      } catch (error) {
+        // Astro 7 prints a plugin error without the module it came from.
+        throw errorWithFile(filename, error)
+      }
       for (const dependency of result.dependencies) this.addWatchFile(dependency)
       for (const warning of result.warnings) this.warn(warning)
       const pagePath = pageRoot ? relative(pageRoot, filename) : undefined
